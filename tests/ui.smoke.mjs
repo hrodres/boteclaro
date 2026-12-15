@@ -56,6 +56,14 @@ try {
   page.on('pageerror', (e) => errores.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errores.push('console: ' + m.text()); });
 
+  await check('el HTML enlaza assets con versión para evitar caché vieja', async () => {
+    const r = await fetch(base + '/');
+    const html = await r.text();
+    assert.match(html, /href="\/app\.css\?v=\d+-\d+"/);
+    assert.match(html, /src="\/app\.js\?v=\d+-\d+"/);
+    assert.match(r.headers.get('cache-control'), /no-cache/);
+  });
+
   await check('portada carga y ofrece crear/demo', async () => {
     await page.goto(base + '/', { waitUntil: 'networkidle' });
     assert.match(await page.locator('h1').first().innerText(), /Saber quién ha pagado/);
@@ -246,6 +254,14 @@ try {
     const pin = (await p3.locator('[role=dialog] div.text-3xl').innerText()).trim();
     assert.match(pin, /^\d{6}$/);
     await p3.locator('[role=dialog]').getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+    // abrir un bote como organizador sin pedir PIN
+    await p3.locator('article', { hasText: 'Cena de fin de año' }).getByRole('button', { name: 'Abrir como organizador' }).click();
+    await p3.waitForSelector('h1:has-text("Cena de fin de año")');
+    assert.match(await p3.locator('main').innerText(), /Participantes/);
+    assert.equal(await p3.locator('#pin').count(), 0);
+    // volver al admin
+    await p3.getByRole('button', { name: 'Admin' }).click();
+    await p3.waitForSelector('h1:has-text("Botes creados")');
     await ctx3.close();
   });
 

@@ -350,6 +350,37 @@ test('admin: sin configurar no deja entrar; con contraseña lista, borra y regen
   } finally { await close(); }
 });
 
+test('admin: abrir el centro de control como organizador sin PIN', async () => {
+  const { call, close } = await start({ adminPassword: 'clave-admin-123' });
+  try {
+    const b = await createWithOrg(call, { titulo: 'Bote admin-org' });
+    const id = (await call('/api/bote/' + b.grupo)).json && (await call('/api/admin/sesion', { method: 'POST', body: { password: 'clave-admin-123' } })).headers.get('set-cookie').split(';')[0];
+    const cookieAdmin = id;
+    // sin cookie admin no se puede
+    const sin = await call(`/api/admin/botes/x/sesion-organizador`, { method: 'POST' });
+    assert.equal(sin.status, 401);
+    // con cookie admin: hace falta el id real
+    const lista = await call('/api/admin/botes', { cookie: cookieAdmin });
+    const bote = lista.json.botes.find((x) => x.titulo === 'Bote admin-org');
+    const r = await call(`/api/admin/botes/${bote.id}/sesion-organizador`, { method: 'POST', cookie: cookieAdmin });
+    assert.equal(r.status, 200);
+    const sc = r.headers.get('set-cookie');
+    assert.match(sc, /bc_sesion=/);
+    assert.match(sc, /HttpOnly/);
+    const cookieOrg = sc.split(';')[0];
+    // ahora /api/org/bote responde sin PIN
+    const org = await call('/api/org/bote', { cookie: cookieOrg });
+    assert.equal(org.status, 200);
+    assert.equal(org.json.bote.titulo, 'Bote admin-org');
+    // la auditoría lo registra con autor admin
+    const aud = org.json.auditoria.find((a) => a.accion === 'admin_sesion_organizador');
+    assert.ok(aud, 'auditoría admin_sesion_organizador');
+    assert.equal(aud.autor, 'admin');
+    // bote inexistente
+    assert.equal((await call('/api/admin/botes/inexistente123/sesion-organizador', { method: 'POST', cookie: cookieAdmin })).status, 404);
+  } finally { await close(); }
+});
+
 test('admin: 5 fallos bloquean la contraseña', async () => {
   const { call, close } = await start({ adminPassword: 'clave-admin-123' });
   try {

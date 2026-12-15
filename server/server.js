@@ -548,10 +548,23 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
         return send(res, 200, { ok: true });
       }
 
-      m = pathname.match(/^\/api\/admin\/botes\/([A-Za-z0-9_-]{6,64})\/(regenerar-enlace|reset-pin)$/);
+      m = pathname.match(/^\/api\/admin\/botes\/([A-Za-z0-9_-]{6,64})\/(regenerar-enlace|reset-pin|sesion-organizador)$/);
       if (m && method === 'POST') {
         const bote = stmt.boteById.get(m[1]);
         if (!bote) return fail(res, 404, 'no_encontrado');
+        if (m[2] === 'sesion-organizador') {
+          const token = newToken() + newToken();
+          const ts = nowIso();
+          const expira = new Date(Date.now() + SESION_MS).toISOString();
+          db.prepare('INSERT INTO sesiones (token_hash, bote_id, expira_en, creado_en) VALUES (?,?,?,?)')
+            .run(sha256(token), bote.id, expira, ts);
+          db.prepare('DELETE FROM sesiones WHERE expira_en <= ?').run(ts);
+          addAudit(db, bote.id, null, 'admin_sesion_organizador', 'Admin ha abierto el centro de control como organizador', 'admin');
+          const sec = process.env.COOKIE_SECURE === '1' ? '; Secure' : '';
+          return send(res, 200, { ok: true }, {
+            'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESION_MS / 1000}${sec}`,
+          });
+        }
         if (m[2] === 'regenerar-enlace') {
           const tokenOrg = newToken();
           db.prepare('UPDATE botes SET token_org_hash = ? WHERE id = ?').run(sha256(tokenOrg), bote.id);
@@ -746,7 +759,10 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
       const file = path.resolve(root, '.' + path.normalize(rel));
       if (file !== root && !file.startsWith(root + path.sep)) return fail(res, 403, 'prohibido');
       try {
-        const data = fs.readFileSync(file);
+        let data = fs.readFileSync(file);
+        if (path.extname(file) === '.html') {
+          data = Buffer.from(versionAssets(data.toString('utf8')), 'utf8');
+        }
         res.writeHead(200, {
           'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
           'Cache-Control': path.extname(file) === '.html' ? 'no-cache' : 'public, max-age=300',
@@ -760,6 +776,20 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
     }
 
     return fail(res, 404, 'no_encontrado');
+  }
+
+  function versionAssets(html) {
+    if (!publicDir) return html;
+    const stamp = (rel) => {
+      try {
+        const st = fs.statSync(path.join(publicDir, rel));
+        return `${Math.round(st.mtimeMs)}-${st.size}`;
+      } catch { return null; }
+    };
+    return html
+      .replace('href="/app.css"', (m) => { const v = stamp('app.css'); return v ? `href="/app.css?v=${v}"` : m; })
+      .replace('src="/app.js"', (m) => { const v = stamp('app.js'); return v ? `src="/app.js?v=${v}"` : m; })
+      .replace('src="/vendor/qrcode.min.js"', (m) => { const v = stamp('vendor/qrcode.min.js'); return v ? `src="/vendor/qrcode.min.js?v=${v}"` : m; });
   }
 
   const server = http.createServer((req, res) => {

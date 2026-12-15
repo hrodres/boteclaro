@@ -23,6 +23,7 @@ const S = {
   admin: null,
   adminBotes: null,
   adminError: null,
+  adminBoteId: null,
   apuntando: false,
 };
 
@@ -1157,8 +1158,14 @@ function renderOrg(app) {
       : el('p', { class: 'mt-3 text-sm text-stone-500' }, 'Sin movimientos todavía.'),
   );
 
+  const desdeAdmin = !!S.adminBoteId && S.admin?.ok;
   app.append(
-    cabecera(el('span', { class: 'inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-2.5 py-1 text-[11px] font-semibold text-white' }, icon('lock', 'h-3 w-3'), 'Organizador')),
+    cabecera(
+      el('div', { class: 'flex items-center gap-1.5' },
+        desdeAdmin ? el('button', { type: 'button', class: BTN_GHOST + ' px-2 text-xs', onclick: volverAdmin }, icon('left', 'h-4 w-4'), 'Admin') : null,
+        el('span', { class: 'inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-2.5 py-1 text-[11px] font-semibold text-white' }, icon('lock', 'h-3 w-3'), desdeAdmin ? 'Admin · Organizador' : 'Organizador'),
+      ),
+    ),
     el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-5' },
       resumen, seccionLista, auditoria,
       el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'Los cambios manuales aparecen en la vista pública como «Registrado o editado por el organizador».'),
@@ -1476,7 +1483,8 @@ function resumenWhatsApp(d) {
 async function cerrarSesion() {
   try { await api('/api/org/salir', { method: 'POST' }); } catch { /* da igual */ }
   sessionStorage.removeItem('bc_org');
-  S.org = null; S.orgToken = null; S.orgExpirada = false;
+  try { sessionStorage.removeItem('bc_admin_org'); } catch { /* modo privado */ }
+  S.org = null; S.orgToken = null; S.orgExpirada = false; S.adminBoteId = null;
   irInicio();
 }
 
@@ -1621,11 +1629,34 @@ function tarjetaAdminBote(b) {
       b.token_grupo
         ? el('a', { class: BTN_SECONDARY + ' text-xs', href: '/?b=' + encodeURIComponent(b.token_grupo), target: '_blank', rel: 'noopener' }, icon('eye', 'h-4 w-4'), 'Ver público')
         : null,
+      el('button', { type: 'button', class: BTN_SECONDARY + ' text-xs', onclick: () => adminEntrarOrganizador(b) }, icon('lock', 'h-4 w-4'), 'Abrir como organizador'),
       el('button', { type: 'button', class: BTN_SECONDARY + ' text-xs', onclick: () => adminRegenerarEnlace(b) }, icon('link', 'h-4 w-4'), 'Regenerar enlace'),
       el('button', { type: 'button', class: BTN_SECONDARY + ' text-xs', onclick: () => adminResetPin(b) }, icon('lock', 'h-4 w-4'), 'Resetear PIN'),
       el('button', { type: 'button', class: 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50', onclick: () => adminBorrarBote(b) }, icon('trash', 'h-4 w-4'), 'Borrar'),
     ),
   );
+}
+
+async function adminEntrarOrganizador(b) {
+  try {
+    const r = await api(`/api/admin/botes/${b.id}/sesion-organizador`, { method: 'POST' });
+    if (!r.ok) { toast(mensajeError(r), 'error'); return; }
+    const o = await api('/api/org/bote');
+    if (!o.ok) { toast('No se pudo abrir el centro de control.', 'error'); return; }
+    S.adminBoteId = b.id;
+    S.org = o.json;
+    S.offset = Date.parse(o.json.ahora) - Date.now();
+    S.ultimaSync = Date.now();
+    S.orgExpirada = false;
+    S.orgToken = null;
+    try { sessionStorage.setItem('bc_admin_org', b.id); } catch { /* modo privado */ }
+    sessionStorage.setItem('bc_org', '1');
+    history.replaceState({}, '', '/');
+    S.view = 'org';
+    render(); iniciarPolling();
+  } catch {
+    toast('Sin conexión. No se ha abierto el centro de control.', 'error');
+  }
 }
 
 function adminBorrarBote(b) {
@@ -1697,6 +1728,16 @@ function adminResetPin(b) {
   });
 }
 
+function volverAdmin() {
+  S.adminBoteId = null;
+  try { sessionStorage.removeItem('bc_admin_org'); } catch { /* modo privado */ }
+  S.org = null;
+  S.view = 'admin';
+  history.replaceState({}, '', '/admin');
+  render();
+  cargarAdmin();
+}
+
 async function salirAdmin() {
   try { await api('/api/admin/salir', { method: 'POST' }); } catch { /* nada */ }
   S.admin = null; S.adminBotes = null;
@@ -1744,6 +1785,10 @@ function init() {
     return;
   }
   if (sessionStorage.getItem('bc_org') === '1') {
+    try {
+      const aid = sessionStorage.getItem('bc_admin_org');
+      if (aid) { S.adminBoteId = aid; S.admin = { ok: true }; }
+    } catch { /* modo privado */ }
     S.view = 'org';
     render();
     cargarOrg().then(() => { if (S.view === 'org') iniciarPolling(); });
