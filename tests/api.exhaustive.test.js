@@ -282,11 +282,20 @@ test('exhaustivo organizador: editar y validar el bote (campos, enlaces peligros
     assert.equal(pin.status, 200);
     const viejo = await call('/api/org/sesion', { method: 'POST', body: { token: grupo, pin: '1234' } });
     assert.equal(viejo.status, 401);
-    // cambiar la cuota se refleja en el dinero del panel
+    // cambiar la cuota sin pagos se refleja en el dinero del panel
     const cuota = await call('/api/org/bote', { method: 'PATCH', body: { cuota_centavos: 2000 }, cookie });
     assert.equal(cuota.status, 200);
     assert.equal(cuota.json.bote.cuota_centavos, 2000);
     assert.equal(cuota.json.dinero.pendiente_centavos, 6000);
+    assert.equal(cuota.json.bote.cuota_bloqueada, false);
+    // en cuanto alguien avisa, la cuota queda bloqueada (409)
+    const pub = await call(`/api/bote/${grupo}`);
+    const primero = pub.json.participantes[0].id;
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: primero, metodo: 'bizum' } })).status, 200);
+    const bloqueada = await call('/api/org/bote', { method: 'PATCH', body: { cuota_centavos: 2500 }, cookie });
+    assert.equal(bloqueada.status, 409);
+    assert.equal(bloqueada.json.error, 'cuota_bloqueada');
+    assert.ok(bloqueada.json.mensaje.includes('pagos registrados'));
   } finally { await close(); }
 });
 

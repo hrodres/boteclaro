@@ -54,9 +54,9 @@ const ICONS = {
 };
 
 const ESTADOS = {
-  pendiente: { label: 'Pendiente', chip: 'bg-stone-100 text-stone-700 ring-stone-200', dot: 'bg-stone-400' },
-  en_revision: { label: 'En revisión', chip: 'bg-amber-50 text-amber-800 ring-amber-300', dot: 'bg-amber-500' },
-  verificado: { label: 'Verificado', chip: 'bg-emerald-50 text-emerald-800 ring-emerald-300', dot: 'bg-emerald-500' },
+  pendiente: { label: 'Pendiente', chip: 'bg-stone-100 text-stone-700 ring-stone-200', dot: 'bg-stone-400', fila: 'border-l-stone-300 bg-white' },
+  en_revision: { label: 'En revisión', chip: 'bg-amber-50 text-amber-800 ring-amber-300', dot: 'bg-amber-500', fila: 'border-l-amber-500 bg-amber-50/60' },
+  verificado: { label: 'Verificado', chip: 'bg-emerald-50 text-emerald-800 ring-emerald-300', dot: 'bg-emerald-500', fila: 'border-l-emerald-500 bg-emerald-50/50' },
 };
 
 const METODOS = { bizum: 'Bizum', efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
@@ -809,7 +809,7 @@ function construirListaPublica() {
     return vacio(S.busqueda ? `Nadie coincide con «${S.busqueda}».` : S.filtro === 'pendientes' ? 'No queda nadie pendiente. ¡Bien!' : S.filtro === 'pagados' ? 'Todavía nadie ha avisado de un pago.' : 'Aún no hay participantes.');
   }
   if (!S.agrupar) {
-    return el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaPublica(x)));
+    return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaPublica(x)));
   }
   const out = [];
   for (const estado of ['pendiente', 'en_revision', 'verificado']) {
@@ -817,7 +817,7 @@ function construirListaPublica() {
     if (!grupo.length) continue;
     out.push(el('div', { class: 'mb-3' },
       el('h3', { class: 'mb-1.5 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wide text-stone-500' }, `${ESTADOS[estado].label} · ${grupo.length}`),
-      el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaPublica(x))),
+      el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaPublica(x))),
     ));
   }
   return el('div', null, out);
@@ -829,17 +829,17 @@ function filaPublica(x) {
   const detalles = [];
   if (x.aviso_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1' }, icon('clock', 'h-3 w-3'), `Pagó el ${fechaCorta(x.aviso_en)}`));
   if (x.verificado_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1 text-emerald-700' }, icon('check', 'h-3 w-3'), `Verificado ${fechaCorta(x.verificado_en)}`));
-  return el('li', { class: 'flex items-start gap-3 p-3.5' },
-    el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-bold text-stone-600', 'aria-hidden': 'true' }, iniciales(x.nombre)),
+  return el('li', { class: 'flex items-start gap-3 border-l-4 p-3.5 ' + e.fila, 'data-estado': x.estado },
+    el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-xs font-bold text-stone-600 ring-1 ring-stone-200', 'aria-hidden': 'true' }, iniciales(x.nombre)),
     el('div', { class: 'min-w-0 flex-1' },
       el('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
-        el('span', { class: 'font-semibold leading-tight' }, x.nombre),
-        soyYo ? el('span', { class: 'rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white' }, 'Tú') : null,
         chipEstado(x.estado),
+        soyYo ? el('span', { class: 'rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white' }, 'Tú') : null,
         x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
       ),
+      el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
       detalles.length ? el('div', { class: 'mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-500' }, detalles) : el('div', { class: 'mt-1 text-xs text-stone-500' }, 'Aún no ha avisado'),
-      x.nota_publica ? el('p', { class: 'mt-1.5 rounded-xl bg-stone-50 px-3 py-2 text-sm text-stone-700' }, `«${x.nota_publica}»`) : null,
+      x.nota_publica ? el('p', { class: 'mt-1.5 rounded-xl bg-white/70 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200/70' }, `«${x.nota_publica}»`) : null,
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
     x.estado === 'pendiente'
@@ -1194,7 +1194,7 @@ function construirListaOrg() {
   else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado !== 'pendiente');
   if (!rows.length) return vacio('No hay participantes que coincidan.');
   if (!S.agrupar) {
-    return el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaOrg(x)));
+    return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaOrg(x)));
   }
   const out = [];
   for (const estado of ['pendiente', 'en_revision', 'verificado']) {
@@ -1202,7 +1202,7 @@ function construirListaOrg() {
     if (!grupo.length) continue;
     out.push(el('div', { class: 'mb-3' },
       el('h3', { class: 'mb-1.5 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wide text-stone-500' }, `${ESTADOS[estado].label} · ${grupo.length}`),
-      el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaOrg(x))),
+      el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaOrg(x))),
     ));
   }
   return el('div', null, out);
@@ -1214,16 +1214,17 @@ function filaOrg(x) {
   if (x.aviso_en) detalles.push(`Avisó ${fechaCorta(x.aviso_en)}`);
   if (x.verificado_en) detalles.push(`Verificado ${fechaCorta(x.verificado_en)}`);
   if (x.metodo) detalles.push(METODOS[x.metodo] || x.metodo);
-  return el('li', { class: 'p-3.5' },
+  const e = ESTADOS[x.estado] || ESTADOS.pendiente;
+  return el('li', { class: 'border-l-4 p-3.5 ' + e.fila, 'data-estado': x.estado },
     el('div', { class: 'flex items-start gap-3' },
-      el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-bold text-stone-600', 'aria-hidden': 'true' }, iniciales(x.nombre)),
+      el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-xs font-bold text-stone-600 ring-1 ring-stone-200', 'aria-hidden': 'true' }, iniciales(x.nombre)),
       el('div', { class: 'min-w-0 flex-1' },
         el('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
-          el('span', { class: 'font-semibold leading-tight' }, x.nombre),
           chipEstado(x.estado),
           x.apuntado ? el('span', { class: 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200' }, 'Se apuntó') : null,
           x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
         ),
+        el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
         el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${money(importe)}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
         detalles.length ? el('div', { class: 'mt-0.5 text-xs text-stone-500' }, detalles.join(' · ')) : null,
         x.nota_privada || x.nota_es_publica
@@ -1386,6 +1387,7 @@ function abrirAnadir() {
 
 function abrirEditarBote() {
   const b = S.org.bote;
+  const cuotaBloqueada = !!b.cuota_bloqueada;
   abrirModal((panel) => {
     modalHeader(panel, 'Editar bote', 'Cambios visibles para todo el grupo');
     const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
@@ -1393,7 +1395,7 @@ function abrirEditarBote() {
       campo('Título', el('input', { class: INPUT, id: 'b-titulo', maxlength: 80, value: b.titulo })),
       campo('Descripción', el('textarea', { class: INPUT + ' min-h-[72px]', id: 'b-desc', maxlength: 500, value: b.descripcion })),
       campo('Organiza', el('input', { class: INPUT, id: 'b-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: b.organizador })),
-      campo('Cuota por persona (€)', el('input', { class: INPUT, id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2) }), 'Lo ya verificado conserva el importe con el que se registró.'),
+      campo('Cuota por persona (€)', el('input', { class: INPUT + (cuotaBloqueada ? ' bg-stone-100 text-stone-500' : ''), id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2), disabled: cuotaBloqueada }), cuotaBloqueada ? 'Hay pagos registrados: la cuota ya no se puede cambiar. Si necesitas otra cuota, crea un bote nuevo.' : 'Lo ya verificado conserva el importe con el que se registró.'),
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'b-plazo', type: 'datetime-local', value: toLocalInput(b.plazo) })),
       campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
       campo('Concepto del pago', el('input', { class: INPUT, id: 'b-concepto', maxlength: 80, placeholder: 'Si lo dejas vacío, se usa el título', value: b.concepto })),
@@ -1418,13 +1420,14 @@ function abrirEditarBote() {
       const plazo = document.getElementById('b-plazo').value;
       const pin = document.getElementById('b-pin').value.trim();
       if (!titulo) { err.textContent = 'El título no puede estar vacío.'; err.classList.remove('hidden'); return; }
-      if (!Number.isFinite(cuota) || cuota < 1) { err.textContent = 'La cuota debe ser al menos 1 €.'; err.classList.remove('hidden'); return; }
+      if (!cuotaBloqueada && (!Number.isFinite(cuota) || cuota < 1)) { err.textContent = 'La cuota debe ser al menos 1 €.'; err.classList.remove('hidden'); return; }
       if (!plazo || !Number.isFinite(Date.parse(plazo))) { err.textContent = 'La fecha límite no es válida.'; err.classList.remove('hidden'); return; }
       if (Date.parse(plazo) > Date.now() + 30 * 86400000) { err.textContent = 'El plazo máximo es de 30 días.'; err.classList.remove('hidden'); return; }
       if (pin && !/^\d{4,8}$/.test(pin)) { err.textContent = 'El PIN debe tener entre 4 y 8 cifras.'; err.classList.remove('hidden'); return; }
       const body = {
         titulo, descripcion: document.getElementById('b-desc').value.trim(),
-        cuota_centavos: Math.round(cuota * 100), plazo: new Date(plazo).toISOString(),
+        ...(cuotaBloqueada ? {} : { cuota_centavos: Math.round(cuota * 100) }),
+        plazo: new Date(plazo).toISOString(),
         bizum: document.getElementById('b-bizum').value.trim(), enlace_pago: document.getElementById('b-enlace').value.trim(),
         organizador: document.getElementById('b-organizador').value.trim(), concepto: document.getElementById('b-concepto').value.trim(),
       };

@@ -142,10 +142,13 @@ organizador comprueba el dinero y solo él marca «Verificado». Los cambios
 manuales aparecen en público como «Registrado o editado por el organizador» y
 quedan en el historial.
 
-### Cuota y pagos ya verificados
+### Cuota y pagos
 
-Al avisar se guarda el importe esperado en `importe_centavos`; cambiar la cuota
-después no altera lo ya verificado.
+Al avisar se guarda el importe esperado en `importe_centavos`. La cuota se puede
+editar mientras nadie haya avisado de un pago; en cuanto hay un aviso o un pago
+registrado, la cuota queda bloqueada (el servidor devuelve 409 `cuota_bloqueada`
+y el campo aparece deshabilitado en el centro de control). Para otra cuota, se
+crea un bote nuevo.
 
 ## Estructura
 

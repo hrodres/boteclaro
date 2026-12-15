@@ -304,6 +304,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         creado_en: bote.creado_en,
         token_grupo: bote.token_grupo,
         es_demo: !!bote.es_demo,
+        cuota_bloqueada: rows.some((p) => p.estado !== 'pendiente' || p.aviso_en || p.importe_centavos != null),
       },
       counts: c,
       dinero: {
@@ -677,6 +678,15 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         }
         if (out.plazo !== undefined && Date.parse(out.plazo) > Date.now() + MAX_PLAZO_MS) {
           return fail(res, 400, 'validacion', { campos: ['plazo'], mensaje: 'El plazo máximo es de 30 días.' });
+        }
+        if (out.cuota_centavos !== undefined && out.cuota_centavos !== bote.cuota_centavos) {
+          const conPagos = stmt.participantes.all(bote.id).some((p) => p.estado !== 'pendiente' || p.aviso_en || p.importe_centavos != null);
+          if (conPagos) {
+            return fail(res, 409, 'cuota_bloqueada', {
+              campos: ['cuota_centavos'],
+              mensaje: 'La cuota ya no se puede cambiar: hay pagos registrados. Si necesitas otra cuota, crea un bote nuevo.',
+            });
+          }
         }
         const sets = [];
         const vals = [];

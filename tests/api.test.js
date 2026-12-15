@@ -214,19 +214,39 @@ test('control del organizador: confirmar, rechazar, editar y auditar', async () 
   } finally { await close(); }
 });
 
-test('cambiar la cuota no altera lo ya verificado (snapshot)', async () => {
+test('la cuota se puede cambiar mientras nadie ha pagado y queda bloqueada en cuanto hay pagos', async () => {
   const { call, close } = await start();
   try {
     const { grupo, cookie } = await createWithOrg(call);
     const pub = await call(`/api/bote/${grupo}`);
     const pid = pub.json.participantes[0].id;
-    await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } });
+    // sin pagos: se cambia sin problema
+    const antes = await call('/api/org/bote', { method: 'PATCH', cookie, body: { cuota_centavos: 2000 } });
+    assert.equal(antes.status, 200);
+    assert.equal(antes.json.bote.cuota_centavos, 2000);
+    assert.equal(antes.json.bote.cuota_bloqueada, false);
+    // con un aviso (aunque no esté confirmado) la cuota queda bloqueada
+    const aviso = await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } });
+    assert.equal(aviso.status, 200);
+    const org = await call('/api/org/bote', { cookie });
+    assert.equal(org.json.bote.cuota_bloqueada, true);
+    const bloqueada = await call('/api/org/bote', { method: 'PATCH', cookie, body: { cuota_centavos: 3000 } });
+    assert.equal(bloqueada.status, 409);
+    assert.equal(bloqueada.json.error, 'cuota_bloqueada');
+    assert.equal(bloqueada.json.campos[0], 'cuota_centavos');
+    // otros campos sí se pueden editar con pagos
+    const titulo = await call('/api/org/bote', { method: 'PATCH', cookie, body: { titulo: 'Regalo Profe Laura - 3ºB (editado)' } });
+    assert.equal(titulo.status, 200);
+    // confirmar el pago
     await call(`/api/org/participantes/${pid}/confirmar`, { method: 'POST', cookie });
-    const patch = await call('/api/org/bote', { method: 'PATCH', cookie, body: { cuota_centavos: 2000 } });
-    assert.equal(patch.status, 200);
-    assert.equal(patch.json.bote.cuota_centavos, 2000);
-    assert.equal(patch.json.dinero.verificado_centavos, 1500);
-    assert.equal(patch.json.participantes.find((x) => x.id === pid).importe_centavos, 1500);
+    const tras = await call('/api/org/bote', { method: 'PATCH', cookie, body: { cuota_centavos: 2500 } });
+    assert.equal(tras.status, 409);
+    assert.equal(tras.json.error, 'cuota_bloqueada');
+    // mandar la misma cuota que ya hay no es un cambio y no bloquea
+    const misma = await call('/api/org/bote', { method: 'PATCH', cookie, body: { cuota_centavos: 2000 } });
+    assert.equal(misma.status, 200);
+    // el snapshot del importe ya registrado sigue intacto
+    assert.equal(misma.json.participantes.find((x) => x.id === pid).importe_centavos, 2000);
   } finally { await close(); }
 });
 
