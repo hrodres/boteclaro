@@ -427,7 +427,8 @@ test('organizador y concepto: se crean, se editan y salen en la vista pública',
 });
 
 test('autoapuntado: crea participante, rechaza duplicados y respeta el tope de 50', async () => {
-  const { call, close } = await start();
+  // esta prueba hace 50 altas seguidas: subimos el límite por IP solo aquí
+  const { call, close } = await start({ rateLimits: { apuntarse: { max: 100 } } });
   try {
     const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) });
     const grupo = r.json.token_grupo;
@@ -461,5 +462,68 @@ test('autoapuntado: crea participante, rechaza duplicados y respeta el tope de 5
     assert.equal(org.json.participantes[0].apuntado, true);
     // token inválido
     assert.equal((await call('/api/bote/noexiste12345/apuntarse', { method: 'POST', body: { nombre: 'Ana' } })).status, 404);
+  } finally { await close(); }
+});
+
+test('límite por IP: crear bote devuelve 429 con Retry-After', async () => {
+  const { call, close } = await start({ rateLimits: { crear: { max: 3 } } });
+  try {
+    for (let i = 0; i < 3; i++) {
+      const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) });
+      assert.equal(r.status, 201, 'creación ' + i);
+    }
+    const cortado = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) });
+    assert.equal(cortado.status, 429);
+    assert.equal(cortado.json.error, 'rate_limit');
+    assert.ok(cortado.json.reintentar_en > 0);
+    assert.match(cortado.headers.get('retry-after'), /^\d+$/);
+  } finally { await close(); }
+});
+
+test('límite por IP: avisos de pago devuelven 429 y no cambian el estado', async () => {
+  const { call, close } = await start({ rateLimits: { avisos: { max: 2 } } });
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput() });
+    assert.equal(r.status, 201);
+    const token = r.json.token_grupo;
+    const pub = await call(`/api/bote/${token}`);
+    const ids = pub.json.participantes.map((p) => p.id);
+    assert.equal((await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: ids[0], metodo: 'bizum' } })).status, 200);
+    assert.equal((await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: ids[1], metodo: 'bizum' } })).status, 200);
+    const bloqueado = await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: ids[2], metodo: 'bizum' } });
+    assert.equal(bloqueado.status, 429);
+    assert.equal(bloqueado.json.error, 'rate_limit');
+    const despues = await call(`/api/bote/${token}`);
+    assert.equal(despues.json.participantes.find((p) => p.id === ids[2]).estado, 'pendiente');
+  } finally { await close(); }
+});
+
+test('límite por IP: login de organizador devuelve 429 aunque el PIN sea correcto', async () => {
+  const { call, close } = await start({ rateLimits: { login: { max: 2 } } });
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) });
+    assert.equal(r.status, 201);
+    const tok = r.json.token_organizador;
+    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '0000' } })).status, 401);
+    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '0000' } })).status, 401);
+    const loginCortado = await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '1234' } });
+    assert.equal(loginCortado.status, 429);
+    assert.equal(loginCortado.json.error, 'rate_limit');
+  } finally { await close(); }
+});
+
+test('cabeceras de seguridad en API y HTML', async () => {
+  const { call, close } = await start();
+  try {
+    const api = await call('/api/salud');
+    for (const h of ['x-content-type-options', 'referrer-policy', 'x-frame-options', 'content-security-policy']) {
+      assert.ok(api.headers.get(h), 'falta ' + h);
+    }
+    assert.match(api.headers.get('content-security-policy'), /default-src 'self'/);
+    assert.equal(api.headers.get('x-frame-options'), 'DENY');
+    const r = await call('/');
+    // api.test no sirve estáticos (publicDir null): 404 también debe llevar cabeceras
+    assert.ok(r.headers.get('x-frame-options'));
+    assert.ok(r.headers.get('content-security-policy'));
   } finally { await close(); }
 });

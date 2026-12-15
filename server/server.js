@@ -16,6 +16,22 @@ const MAX_PARTICIPANTES = 50;
 const ADMIN_MAX_INTENTOS = 5;
 const ADMIN_BLOQUEO_MS = 15 * 60 * 1000;
 
+const RATE_LIMITS = {
+  crear: { max: 10, ventanaMs: 60 * 60 * 1000 },      // botes nuevos por IP y hora
+  avisos: { max: 30, ventanaMs: 10 * 60 * 1000 },     // avisos de pago por IP y 10 min
+  apuntarse: { max: 20, ventanaMs: 10 * 60 * 1000 },  // altas desde el enlace por IP y 10 min
+  login: { max: 20, ventanaMs: 10 * 60 * 1000 },      // intentos de PIN/contraseña por IP y 10 min
+};
+
+const SEG_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -33,8 +49,7 @@ function send(res, status, payload, headers = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
+    ...SEG_HEADERS,
     ...headers,
   });
   res.end(body);
@@ -77,6 +92,14 @@ function parseCookies(req) {
     if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
   }
   return out;
+}
+
+function clientIp(req) {
+  if (process.env.TRUST_PROXY === '1') {
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || 'desconocida';
 }
 
 function str(v, max) {
@@ -144,8 +167,33 @@ function counts(rows) {
   return c;
 }
 
-export function createApp({ db, publicDir, adminPassword = '' }) {
+export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE_LIMITS }) {
   const adminFails = { intentos: 0, hasta: 0 };
+  const limites = rateLimits === false ? null : Object.fromEntries(
+    Object.keys(RATE_LIMITS).map((k) => [k, { ...RATE_LIMITS[k], ...(rateLimits?.[k] || {}) }])
+  );
+  const hits = new Map();
+
+  function limitar(req, res, bucket) {
+    if (!limites) return true;
+    const cfg = limites[bucket];
+    if (!cfg) return true;
+    const key = bucket + ':' + clientIp(req);
+    const now = Date.now();
+    let e = hits.get(key);
+    if (!e || e.reset <= now) { e = { count: 0, reset: now + cfg.ventanaMs }; hits.set(key, e); }
+    e.count++;
+    if (hits.size > 5000) {
+      for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
+    }
+    if (e.count > cfg.max) {
+      const secs = Math.max(1, Math.ceil((e.reset - now) / 1000));
+      res.setHeader('Retry-After', String(secs));
+      fail(res, 429, 'rate_limit', { reintentar_en: secs, mensaje: `Demasiadas peticiones. Prueba de nuevo en ${secs} s.` });
+      return false;
+    }
+    return true;
+  }
   const stmt = {
     boteByGrupo: db.prepare('SELECT * FROM botes WHERE token_grupo_hash = ? AND borrado_en IS NULL'),
     boteByOrg: db.prepare('SELECT * FROM botes WHERE token_org_hash = ? AND borrado_en IS NULL'),
@@ -352,6 +400,7 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
 
     // ---- Crear bote ----
     if (pathname === '/api/botes' && method === 'POST') {
+      if (!limitar(req, res, 'crear')) return;
       const body = await readBody(req);
       const { out, errores } = normalizeBoteInput(body, { requireAll: true });
       if (errores.length) return fail(res, 400, 'validacion', { campos: errores });
@@ -393,6 +442,7 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
     // ---- Aviso de pago (participante) ----
     m = pathname.match(/^\/api\/bote\/([A-Za-z0-9_-]{10,64})\/avisos$/);
     if (m && method === 'POST') {
+      if (!limitar(req, res, 'avisos')) return;
       const bote = stmt.boteByGrupo.get(sha256(m[1]));
       if (!bote) return fail(res, 404, 'no_encontrado');
       const body = await readBody(req);
@@ -429,6 +479,7 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
     // ---- Autoapuntado (participante) ----
     m = pathname.match(/^\/api\/bote\/([A-Za-z0-9_-]{10,64})\/apuntarse$/);
     if (m && method === 'POST') {
+      if (!limitar(req, res, 'apuntarse')) return;
       const bote = stmt.boteByGrupo.get(sha256(m[1]));
       if (!bote) return fail(res, 404, 'no_encontrado');
       const body = await readBody(req);
@@ -456,6 +507,7 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
 
     // ---- Login organizador ----
     if (pathname === '/api/org/sesion' && method === 'POST') {
+      if (!limitar(req, res, 'login')) return;
       const body = await readBody(req);
       const tok = typeof body.token === 'string' ? body.token : '';
       const bote = tok.length >= 10 ? stmt.boteByOrg.get(sha256(tok)) : null;
@@ -500,6 +552,7 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
     // ---- Admin ----
     if (pathname === '/api/admin/sesion' && method === 'POST') {
       if (!adminConfigured()) return fail(res, 503, 'admin_no_configurado');
+      if (!limitar(req, res, 'login')) return;
       const now = Date.now();
       if (adminFails.hasta > now) {
         return fail(res, 429, 'bloqueado', { minutos: Math.ceil((adminFails.hasta - now) / 60000) });
@@ -766,8 +819,7 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
         res.writeHead(200, {
           'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
           'Cache-Control': path.extname(file) === '.html' ? 'no-cache' : 'public, max-age=300',
-          'X-Content-Type-Options': 'nosniff',
-          'Referrer-Policy': 'no-referrer',
+          ...SEG_HEADERS,
         });
         return res.end(data);
       } catch {

@@ -132,6 +132,8 @@ tu red sin HTTPS).
 - **Carrera**: el aviso es un `UPDATE ... WHERE estado='pendiente'`; si dos
   personas avisan a la vez, la segunda recibe 409 «ya avisó».
 - **Actualización**: polling cada 30 s y al volver a la pestaña.
+- **Cabeceras**: `Content-Security-Policy` estricta sin scripts inline, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` y `Cross-Origin-Opener-Policy` en API y estáticos.
+- **Límite por IP**: ventana deslizante en memoria por cubo (crear, avisos, autoapuntado y login); responde 429 con `Retry-After`.
 
 ### Un aviso es una declaración, no una prueba
 
@@ -185,7 +187,12 @@ CHROME_PATH=/ruta/a/chrome npm run test:ui
   (ver Admin más abajo).
 - Sin tiempo real: hasta 30 s de retraso.
 - Sin importes parciales ni pagos conjuntos: la cuota es por persona.
-- Sin límite de peticiones por IP.
+- **Límite de peticiones por IP** en memoria (se reinicia al reiniciar el
+  proceso): crear bote 10/h, avisos de pago 30/10 min, autoapuntado 20/10 min y
+  login (PIN o admin) 20/10 min. Al pasarse responde `429 rate_limit` con
+  `Retry-After` y «reintentar_en». Por defecto usa la IP de la conexión; si está
+  detrás de un proxy de confianza, pon `TRUST_PROXY=1` para leer
+  `X-Forwarded-For`.
 - Sin HTTPS incluido: ponlo detrás de un proxy o túnel si lo sacas de tu red.
 
 ## Licencia
