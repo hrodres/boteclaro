@@ -534,7 +534,8 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (!limitar(req, res, 'login')) return;
       const body = await readBody(req);
       const tok = typeof body.token === 'string' ? body.token : '';
-      const bote = tok.length >= 10 ? stmt.boteByOrg.get(sha256(tok)) : null;
+      // Vale el enlace de organizador (?o=) o el del grupo (?b=): el PIN es la credencial.
+      const bote = tok.length >= 10 ? (stmt.boteByOrg.get(sha256(tok)) || stmt.boteByGrupo.get(sha256(tok))) : null;
       if (!bote) return fail(res, 401, 'credenciales');
       const ts = nowIso();
       if (bote.pin_bloqueado_hasta && bote.pin_bloqueado_hasta > ts) {

@@ -166,7 +166,7 @@ function mensajeError(r, fallback = 'Algo no ha ido bien. Inténtalo de nuevo.')
   if (j.error === 'validacion') return (typeof j.mensaje === 'string' && j.mensaje.trim()) ? j.mensaje : 'Revisa los campos marcados.';
   if (j.error === 'bloqueado') return `Demasiados intentos fallidos. Vuelve a probar en ${j.minutos} minutos.`;
   if (j.error === 'ya_avisado') return j.mensaje || 'Otra persona ya avisó de este pago.';
-  if (j.error === 'sesion') return 'La sesión ha caducado. Vuelve a abrir tu enlace de organizador.';
+  if (j.error === 'sesion') return 'La sesión ha caducado. Vuelve a entrar desde el enlace del grupo o de organizador.';
   if (j.error === 'estado_invalido') return 'Ese participante ya no está en revisión. Actualiza la lista.';
   if (r.status === 429) return 'Demasiados intentos. Espera un poco.';
   if (typeof j.mensaje === 'string' && j.mensaje.trim()) return j.mensaje;
@@ -376,6 +376,7 @@ async function cargarOrg() {
     }
     if (!r.ok) { S.networkError = true; S.cargando = false; if (!S.modalAbierto) render(); return; }
     S.org = r.json;
+    if (r.json.bote?.token_grupo) S.tokenGrupo = r.json.bote.token_grupo;
     S.offset = Date.parse(r.json.ahora) - Date.now();
     S.ultimaSync = Date.now();
     S.networkError = false;
@@ -638,7 +639,7 @@ function renderCreated(app) {
       el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
         el('div', { class: 'mb-1 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800' }, icon('check', 'h-3.5 w-3.5'), 'Bote creado'),
         el('h1', { class: 'text-xl font-bold tracking-tight' }, 'Guarda estos dos enlaces'),
-        el('p', { class: 'mt-1 text-sm text-stone-600' }, 'No hay cuentas ni correo: sin el enlace de organizador no se puede entrar al panel.'),
+        el('p', { class: 'mt-1 text-sm text-stone-600' }, 'No hay cuentas ni correo: guarda los enlaces. Para entrar como organizador basta el enlace del grupo y tu PIN.'),
         el('div', { class: 'mt-4 space-y-3' },
           bloqueEnlace('Enlace para el grupo', 'Compártelo en WhatsApp. Con él se ve la lista y se avisa de un pago.', linkGrupo, true),
           bloqueEnlace('Enlace de organizador (secreto)', 'Guárdalo en un lugar seguro. Pide el PIN y da acceso total al centro de control.', linkOrg, false),
@@ -652,7 +653,7 @@ function renderCreated(app) {
           el('button', { type: 'button', class: BTN_SECONDARY + ' w-full', onclick: () => abrirPublico(c.token_grupo, { push: true }) }, 'Ir al bote'),
         ),
       ),
-      el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'El enlace de organizador también sirve para entrar en cualquier momento: ábrelo y te pedirá el PIN.'),
+      el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'El enlace del grupo también sirve para entrar como organizador («Modo Organizador» + PIN). El de organizador es solo un atajo directo.'),
     ),
   );
 }
@@ -994,16 +995,67 @@ async function clicModoOrganizador() {
       render(); iniciarPolling();
       return;
     }
-  } catch { /* sin sesión: explicamos */ }
+  } catch { /* sin sesión: pedimos PIN */ }
+  const token = S.orgToken || S.tokenGrupo;
+  if (!token) { toast('Abre el enlace del grupo para entrar como organizador.', 'error'); return; }
   abrirModal((panel) => {
     modalHeader(panel, 'Modo Organizador');
-    panel.append(
-      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El centro de control está protegido. Para entrar necesitas el enlace secreto de organizador que se te entregó al crear el bote (el que contiene «?o=…»).'),
-      el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Ábrelo en el navegador y te pediremos tu PIN.'),
-      el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => { cerrarModal(); history.pushState({}, '', '/'); S.orgToken = null; S.view = 'pin'; S.orgExpirada = true; render(); } }, 'Ya tengo el enlace de organizador'),
-      el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: () => cerrarModal() }, 'Cerrar'),
+    const err = el('p', { class: 'hidden mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const input = el('input', {
+      class: INPUT + ' mt-3 text-center text-2xl tracking-[0.35em] tabular-nums', id: 'pin', type: 'password',
+      inputmode: 'numeric', autocomplete: 'off', maxlength: 12, 'aria-label': 'PIN de organizador', placeholder: '••••••',
+    });
+    const form = el('form', {
+      class: 'mt-1', novalidate: true,
+      onsubmit: async (e) => {
+        e.preventDefault();
+        err.classList.add('hidden');
+        const pin = input.value.trim();
+        if (!/^\d{4,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true; btn.textContent = 'Comprobando…';
+        const r = await intentarLoginPin(token, pin);
+        if (!r.ok) {
+          err.textContent = mensajeLoginPin(r);
+          err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar';
+          if (r.status === 401 || r.status === 429) input.select();
+          return;
+        }
+        entrarAlPanel();
+      },
+    },
+      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Introduce el PIN de organizador para ver y verificar los pagos.'),
+      input, err,
+      el('button', { type: 'submit', class: BTN_PRIMARY + ' mt-3 w-full' }, 'Entrar'),
     );
+    panel.append(form, el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: () => cerrarModal() }, 'Cerrar'));
   });
+}
+
+async function intentarLoginPin(token, pin) {
+  try { return await api('/api/org/sesion', { method: 'POST', body: { token, pin } }); }
+  catch { return { status: 0, ok: false, json: null }; }
+}
+
+function mensajeLoginPin(r) {
+  const j = r.json || {};
+  if (r.status === 0) return 'Sin conexión con el servidor.';
+  if (j.error === 'credenciales') {
+    return j.intentos_restantes != null
+      ? `PIN incorrecto. Te quedan ${j.intentos_restantes} intentos.`
+      : (j.minutos != null ? `Demasiados intentos. Prueba de nuevo en ${j.minutos} minutos.` : 'PIN incorrecto.');
+  }
+  return mensajeError(r);
+}
+
+function entrarAlPanel() {
+  sessionStorage.setItem('bc_org', '1');
+  S.orgToken = null;
+  S.orgExpirada = false;
+  cerrarModal(true);
+  history.replaceState({}, '', '/');
+  S.view = 'org'; S.cargando = true; render();
+  cargarOrg().then(() => { if (S.view === 'org') iniciarPolling(); });
 }
 
 function renderPin(app) {
@@ -1013,12 +1065,12 @@ function renderPin(app) {
       el('section', { class: 'rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200/70' },
         el('span', { class: 'inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-white' }, icon('lock', 'h-6 w-6')),
         el('h1', { class: 'mt-4 text-xl font-bold tracking-tight' }, 'Centro de control'),
-        S.orgExpirada && !S.orgToken
+        S.orgExpirada && !(S.orgToken || S.tokenGrupo)
           ? el('div', null,
-            el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'La sesión ha caducado. Vuelve a abrir tu enlace secreto de organizador para entrar de nuevo.'),
+            el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'La sesión ha caducado. Vuelve a entrar desde el enlace del grupo: ábrelo y pulsa «Modo Organizador».'),
             el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: irInicio }, 'Volver al inicio'))
           : el('div', null,
-            el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Introduce el PIN de organizador para ver y verificar los pagos.'),
+            el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, S.orgExpirada ? 'La sesión ha caducado. Introduce de nuevo tu PIN de organizador para entrar.' : 'Introduce el PIN de organizador para ver y verificar los pagos.'),
             (() => {
               const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
               const input = el('input', {
@@ -1034,26 +1086,14 @@ function renderPin(app) {
                   if (!/^\d{4,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
                   const btn = form.querySelector('button[type=submit]');
                   btn.disabled = true; btn.textContent = 'Comprobando…';
-                  let r;
-                  try { r = await api('/api/org/sesion', { method: 'POST', body: { token: S.orgToken, pin } }); }
-                  catch { err.textContent = 'Sin conexión con el servidor.'; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar'; return; }
+                  const r = await intentarLoginPin(S.orgToken || S.tokenGrupo, pin);
                   if (!r.ok) {
-                    err.textContent = r.json?.error === 'credenciales'
-                      ? (r.json.intentos_restantes != null
-                        ? `PIN incorrecto. Te quedan ${r.json.intentos_restantes} intentos.`
-                        : (r.json.minutos != null ? `Demasiados intentos. Prueba de nuevo en ${r.json.minutos} minutos.` : 'PIN incorrecto.'))
-                      : mensajeError(r);
+                    err.textContent = mensajeLoginPin(r);
                     err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar';
                     if (r.status === 401 || r.status === 429) input.select();
                     return;
                   }
-                  sessionStorage.setItem('bc_org', '1');
-                  S.orgToken = null;
-                  S.orgExpirada = false;
-                  history.replaceState({}, '', '/');
-                  S.view = 'org'; S.cargando = true; render();
-                  await cargarOrg();
-                  iniciarPolling();
+                  entrarAlPanel();
                 },
               }, input, err, el('button', { type: 'submit', class: BTN_PRIMARY + ' mt-3 w-full' }, 'Entrar'));
               return form;
@@ -1662,6 +1702,7 @@ async function adminEntrarOrganizador(b) {
     if (!o.ok) { toast('No se pudo abrir el centro de control.', 'error'); return; }
     S.adminBoteId = b.id;
     S.org = o.json;
+    if (o.json.bote?.token_grupo) S.tokenGrupo = o.json.bote.token_grupo;
     S.offset = Date.parse(o.json.ahora) - Date.now();
     S.ultimaSync = Date.now();
     S.orgExpirada = false;

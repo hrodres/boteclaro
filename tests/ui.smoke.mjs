@@ -153,12 +153,21 @@ try {
     } finally { await ctx2.close(); }
   });
 
-  await check('modo organizador sin sesión explica cómo entrar', async () => {
+  await check('modo organizador desde el enlace del grupo pide PIN', async () => {
     await page.getByRole('button', { name: 'Modo Organizador' }).click();
-    await page.waitForSelector('[role=dialog]');
-    const txt = await page.locator('[role=dialog]').innerText();
-    assert.match(txt, /enlace secreto/i);
-    await page.locator('[role=dialog] button').filter({ hasText: /^Cerrar$/ }).click();
+    await page.waitForSelector('[role=dialog] #pin');
+    // PIN incorrecto dentro del modal, luego el correcto entra al panel
+    await page.fill('[role=dialog] #pin', '999999');
+    await page.locator('[role=dialog]').getByRole('button', { name: 'Entrar' }).click();
+    await page.waitForSelector('[role=dialog] [role=alert]:has-text("PIN incorrecto")');
+    await page.fill('[role=dialog] #pin', '123456');
+    await page.locator('[role=dialog]').getByRole('button', { name: 'Entrar' }).click();
+    await page.waitForSelector('text=Copiar resumen para WhatsApp');
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.waitForSelector('text=Crear un bote');
+    // volvemos al enlace del grupo para el resto de la batería
+    await page.goto(urlGrupo, { waitUntil: 'networkidle' });
+    await page.waitForSelector('h1');
   });
 
   await check('PIN incorrecto muestra intentos restantes y PIN correcto entra', async () => {

@@ -103,8 +103,8 @@ más); sin ella `/admin` responde «Admin desactivado». El panel muestra todos 
 botes y permite:
 
 - borrar un bote (con confirmación),
-- **regenerar el enlace de organizador** (el anterior deja de valer y se cierran
-  sus sesiones),
+- **regenerar el enlace de organizador** (el atajo `?o=` anterior deja de valer;
+  el acceso con el enlace del grupo y el PIN sigue funcionando),
 - **resetear el PIN** de organizador (se genera uno nuevo de 6 cifras),
 - ver el título, la cuota, el progreso y el plazo de cada bote.
 
@@ -186,9 +186,10 @@ CHROME_PATH=/ruta/a/chrome npm run test:ui
 
 ## Limitaciones
 
-- No hay cuentas ni correo: el enlace de organizador es la credencial. Si se
-  pierde o se olvida el PIN, lo resuelve el administrador de la instalación
-  (ver Admin más abajo).
+- No hay cuentas ni correo. Para entrar como organizador basta abrir el enlace
+  del grupo, pulsar «Modo Organizador» y escribir el PIN; el enlace `?o=…` es
+  solo un atajo. Si se olvida el PIN, lo resuelve el administrador de la
+  instalación (ver Admin más abajo).
 - Sin tiempo real: hasta 30 s de retraso.
 - Sin importes parciales ni pagos conjuntos: la cuota es por persona.
 - **Límite de peticiones por IP** en memoria (se reinicia al reiniciar el
