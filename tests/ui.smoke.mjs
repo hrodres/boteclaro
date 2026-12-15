@@ -70,7 +70,7 @@ try {
     assert.match(await page.locator('text=Faltan 3 de 9 personas').first().innerText(), /Faltan 3 de 9/);
     assert.equal(await page.locator('#countdown').count(), 1);
     const cd = await page.locator('#countdown').innerText();
-    assert.match(cd, /Días/i); assert.match(cd, /Horas/i); assert.match(cd, /Minutos/i);
+    assert.match(cd, /Días/i); assert.match(cd, /Horas/i); assert.match(cd, /Minutos/i); assert.match(cd, /Segundos/i);
   });
 
   await check('vista pública no muestra dinero total, auditoría ni edición', async () => {
@@ -284,8 +284,10 @@ try {
     const p4 = await ctx4.newPage();
     p4.setDefaultTimeout(8000);
     await p4.goto(urlGrupo, { waitUntil: 'networkidle' });
-    const seg = await p4.locator('#cd-seg').innerText();
-    assert.match(seg, /y \d+ s/);
+    const seg = await p4.locator('#countdown [data-cd="s"]').innerText();
+    assert.match(seg, /^\d+$/);
+    const cls = await p4.locator('#countdown [data-cd="s"]').getAttribute('class');
+    assert.match(cls, /text-2xl/);
     await ctx4.close();
   });
 

@@ -291,11 +291,7 @@ function pintarReloj() {
   root.querySelector('[data-cd="d"]').textContent = String(d);
   root.querySelector('[data-cd="h"]').textContent = String(h);
   root.querySelector('[data-cd="m"]').textContent = String(m);
-  const seg = document.getElementById('cd-seg');
-  if (seg) {
-    seg.hidden = vencido;
-    seg.textContent = vencido ? '' : `y ${s} s`;
-  }
+  root.querySelector('[data-cd="s"]').textContent = String(s);
   const tono = vencido ? 'bg-red-50 text-red-700 ring-red-300' : naranja ? 'bg-orange-50 text-orange-700 ring-orange-300' : 'bg-stone-50 text-stone-900 ring-stone-200';
   for (const box of root.querySelectorAll('.cd-box')) box.className = 'cd-box rounded-2xl px-2 py-3 text-center ring-1 ' + tono;
   const nota = document.getElementById('cd-nota');
@@ -308,12 +304,11 @@ function pintarReloj() {
 function construirCountdown() {
   const caja = (label, key) => el('div', { class: 'cd-box rounded-2xl px-2 py-3 text-center ring-1 bg-stone-50 text-stone-900 ring-stone-200' },
     el('div', { class: 'text-2xl font-bold tabular-nums', 'data-cd': key }, '0'),
-    el('div', { class: 'text-[11px] font-medium uppercase tracking-wide opacity-80' }, label),
+    el('div', { class: 'text-[10px] font-medium uppercase tracking-tight opacity-80' }, label),
   );
   return el('div', null,
-    el('div', { id: 'countdown', class: 'grid grid-cols-3 gap-2' },
-      caja('Días', 'd'), caja('Horas', 'h'), caja('Minutos', 'm')),
-    el('p', { id: 'cd-seg', class: 'mt-1 text-center text-xs font-medium tabular-nums text-stone-500' }, ''),
+    el('div', { id: 'countdown', class: 'grid grid-cols-4 gap-2' },
+      caja('Días', 'd'), caja('Horas', 'h'), caja('Minutos', 'm'), caja('Segundos', 's')),
     el('p', { id: 'cd-nota', class: 'mt-2 text-center text-xs text-stone-500' }, ''),
   );
 }
