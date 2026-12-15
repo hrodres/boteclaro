@@ -30,13 +30,19 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 
 **Vista participante** (`/?b=<token>`, pensada para móvil)
 
-- Título, descripción, cuota por persona y cuenta atrás en días, horas, minutos
-  y segundos. Naranja si queda menos de 24 h, roja si venció.
+- Título, descripción, quién organiza (opcional), cuota por persona y cuenta
+  atrás en días, horas, minutos y segundos. Naranja si queda menos de 24 h, roja
+  si venció.
 - El plazo máximo es de 30 días desde que se crea el bote (se valida también al
   editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado.
 - Teléfono para Bizum con botón de copiar, enlace de pago opcional y QR. Si no
   hay enlace, el QR muestra número, importe y concepto y avisa de que no abre Bizum.
+  El concepto de pago es opcional (si está vacío se usa el título).
+- Autoapuntado: «¿No estás en la lista? Apúntate» añade tu nombre a la lista
+  (pediste que estuviera siempre disponible). Tope fijo de 50 personas y sin
+  duplicados (normalizando tildes y mayúsculas). Si la lista está vacía, es la
+  acción principal. Tu fila queda marcada como «Tú» en este móvil.
 - Buscador, filtros (Todos / Pendientes / Pagados) y agrupación por estado.
 - En cada fila: nombre, estado, fecha del pago y nota pública.
 - «Ya he pagado» solo en pendientes: método, nota privada por defecto con casilla
@@ -49,9 +55,11 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 - Confirmar (solo en revisión) → Verificado. Rechazar → vuelve a Pendiente.
 - Editar cualquier participante: nombre, estado, método, fecha y hora, nota.
 - Añadir participantes de uno en uno o pegando varios nombres, sin duplicados.
-- Editar título, descripción, cuota, plazo, Bizum, enlace y PIN.
+- Editar título, descripción, organiza, cuota, plazo, Bizum, concepto, enlace y PIN.
 - Copiar resumen para WhatsApp con iconos, cuota, plazo, datos de pago, lista
   por estado y enlace del grupo.
+- Copiar el enlace del grupo con un botón.
+- Marca «Se apuntó» en los participantes que se añadieron ellos mismos.
 - Historial cronológico de avisos, confirmaciones, rechazos y ediciones.
 
 **Portada** (`/`)
@@ -177,7 +185,6 @@ CHROME_PATH=/ruta/a/chrome npm run test:ui
   (ver Admin más abajo).
 - Sin tiempo real: hasta 30 s de retraso.
 - Sin importes parciales ni pagos conjuntos: la cuota es por persona.
-- Sin autoapuntado: la lista la crea el organizador.
 - Sin límite de peticiones por IP.
 - Sin HTTPS incluido: ponlo detrás de un proxy o túnel si lo sacas de tu red.
 

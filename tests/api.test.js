@@ -365,3 +365,70 @@ test('admin: 5 fallos bloquean la contraseña', async () => {
     assert.equal(bloqueado.json.error, 'bloqueado');
   } finally { await close(); }
 });
+
+test('organizador y concepto: se crean, se editan y salen en la vista pública', async () => {
+  const { call, close } = await start();
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput({ organizador: 'Héctor', concepto: 'Cumple de Marta' }) });
+    assert.equal(r.status, 201);
+    let pub = await call(`/api/bote/${r.json.token_grupo}`);
+    assert.equal(pub.json.organizador, 'Héctor');
+    assert.equal(pub.json.concepto, 'Cumple de Marta');
+    assert.ok(!('token_organizador' in pub.json));
+    const { cookie, grupo } = await createWithOrg(call);
+    let pub2 = await call(`/api/bote/${grupo}`);
+    assert.equal(pub2.json.organizador, '');
+    assert.equal(pub2.json.concepto, '');
+    const p = await call('/api/org/bote', { method: 'PATCH', cookie, body: { organizador: 'Carmen', concepto: 'Regalo profe' } });
+    assert.equal(p.status, 200);
+    assert.equal(p.json.bote.organizador, 'Carmen');
+    assert.equal(p.json.bote.concepto, 'Regalo profe');
+    pub2 = await call(`/api/bote/${grupo}`);
+    assert.equal(pub2.json.organizador, 'Carmen');
+    assert.equal(pub2.json.concepto, 'Regalo profe');
+    const largo = await call('/api/org/bote', { method: 'PATCH', cookie, body: { organizador: 'x'.repeat(61) } });
+    assert.equal(largo.status, 400);
+    assert.ok(largo.json.campos.includes('organizador'));
+    const largo2 = await call('/api/org/bote', { method: 'PATCH', cookie, body: { concepto: 'x'.repeat(81) } });
+    assert.equal(largo2.status, 400);
+    assert.ok(largo2.json.campos.includes('concepto'));
+  } finally { await close(); }
+});
+
+test('autoapuntado: crea participante, rechaza duplicados y respeta el tope de 50', async () => {
+  const { call, close } = await start();
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) });
+    const grupo = r.json.token_grupo;
+    const a = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombre: '  Núria  ' } });
+    assert.equal(a.status, 201);
+    assert.equal(a.json.participante.nombre, 'Núria');
+    assert.equal(a.json.participante.estado, 'pendiente');
+    assert.equal(a.json.participante.apuntado, true);
+    // duplicado normalizado (tildes/mayúsculas/espacios)
+    const dup = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombre: 'nuria' } });
+    assert.equal(dup.status, 409);
+    assert.equal(dup.json.error, 'ya_existe');
+    // nombre vacío o demasiado largo
+    assert.equal((await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombre: '   ' } })).status, 400);
+    assert.equal((await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombre: 'x'.repeat(61) } })).status, 400);
+    // tope 50
+    for (let i = 1; i < 50; i++) {
+      const x = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombre: 'Persona ' + i } });
+      assert.equal(x.status, 201);
+    }
+    const lleno = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombre: 'Sobra' } });
+    assert.equal(lleno.status, 409);
+    assert.equal(lleno.json.error, 'lleno');
+    const pub = await call(`/api/bote/${grupo}`);
+    assert.equal(pub.json.counts.total, 50);
+    // se apuntó queda en auditoría y el panel lo ve
+    const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '1234' } });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const org = await call('/api/org/bote', { cookie });
+    assert.ok(org.json.auditoria.some((x) => x.accion === 'participante_apuntado' && /Núria/.test(x.detalle)));
+    assert.equal(org.json.participantes[0].apuntado, true);
+    // token inválido
+    assert.equal((await call('/api/bote/noexiste12345/apuntarse', { method: 'POST', body: { nombre: 'Ana' } })).status, 404);
+  } finally { await close(); }
+});

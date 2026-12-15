@@ -12,6 +12,7 @@ const PIN_MAX_INTENTOS = 5;
 const PIN_BLOQUEO_MS = 15 * 60 * 1000;
 const SESION_MS = 12 * 60 * 60 * 1000;
 const MAX_PLAZO_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_PARTICIPANTES = 50;
 const ADMIN_MAX_INTENTOS = 5;
 const ADMIN_BLOQUEO_MS = 15 * 60 * 1000;
 
@@ -128,6 +129,7 @@ function publicParticipante(p) {
     nota_publica: p.nota_publica ? p.nota : null,
     editado_por_organizador: !!p.editado_por_organizador,
     aviso_fuera_plazo: !!p.aviso_fuera_plazo,
+    apuntado: !!p.apuntado,
   };
 }
 
@@ -226,6 +228,8 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
         plazo: bote.plazo,
         bizum: bote.bizum,
         enlace_pago: bote.enlace_pago,
+        organizador: bote.organizador,
+        concepto: bote.concepto,
         creado_en: bote.creado_en,
         token_grupo: bote.token_grupo,
         es_demo: !!bote.es_demo,
@@ -279,6 +283,14 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
       const e = optStr(body.enlace_pago ?? '', 500);
       if (e === null || !validEnlace(e)) errores.push('enlace_pago'); else out.enlace_pago = e;
     }
+    if (requireAll || body.organizador !== undefined) {
+      const o = optStr(body.organizador ?? '', 60);
+      if (o === null) errores.push('organizador'); else out.organizador = o;
+    }
+    if (requireAll || body.concepto !== undefined) {
+      const c = optStr(body.concepto ?? '', 80);
+      if (c === null) errores.push('concepto'); else out.concepto = c;
+    }
     if (requireAll || body.pin !== undefined) {
       if (!validPin(body.pin)) errores.push('pin'); else out.pin = body.pin;
     }
@@ -291,12 +303,13 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
     const tokenOrg = newToken();
     const { hash, salt } = hashPin(input.pin);
     db.prepare(
-      `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago,
+      `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago, organizador, concepto,
         token_grupo, token_grupo_hash, token_org_hash, pin_hash, pin_salt, creado_en)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(
       id, input.titulo, input.descripcion, input.cuota_centavos, input.plazo,
-      input.bizum, input.enlace_pago, tokenGrupo, sha256(tokenGrupo), sha256(tokenOrg), hash, salt, nowIso()
+      input.bizum, input.enlace_pago, input.organizador ?? '', input.concepto ?? '',
+      tokenGrupo, sha256(tokenGrupo), sha256(tokenOrg), hash, salt, nowIso()
     );
     addAudit(db, id, null, 'bote_creado', demo ? 'Bote de demostración' : 'Bote creado', 'organizador');
     return { id, tokenGrupo, tokenOrg, bote: stmt.boteById.get(id) };
@@ -369,6 +382,8 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
         plazo: bote.plazo,
         bizum: bote.bizum,
         enlace_pago: bote.enlace_pago,
+        organizador: bote.organizador,
+        concepto: bote.concepto,
         counts: counts(rows),
         participantes: rows.map(publicParticipante),
         ahora: nowIso(),
@@ -409,6 +424,34 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
       }
       addAudit(db, bote.id, pid, 'aviso_pago', `${p.nombre} avisa: ${metodo}${fuera ? ' (fuera de plazo)' : ''}`, 'participante', ts);
       return send(res, 200, { ok: true, estado: 'en_revision', aviso_en: ts });
+    }
+
+    // ---- Autoapuntado (participante) ----
+    m = pathname.match(/^\/api\/bote\/([A-Za-z0-9_-]{10,64})\/apuntarse$/);
+    if (m && method === 'POST') {
+      const bote = stmt.boteByGrupo.get(sha256(m[1]));
+      if (!bote) return fail(res, 404, 'no_encontrado');
+      const body = await readBody(req);
+      const nombre = str(body.nombre, 60);
+      if (!nombre) return fail(res, 400, 'validacion');
+      const rows = stmt.participantes.all(bote.id);
+      if (rows.length >= MAX_PARTICIPANTES) {
+        return fail(res, 409, 'lleno', { mensaje: 'La lista está llena (50 personas como máximo).' });
+      }
+      const key = normNombre(nombre);
+      if (rows.some((p) => normNombre(p.nombre) === key)) {
+        return fail(res, 409, 'ya_existe', {
+          mensaje: 'Ya hay alguien con ese nombre en la lista. Búscalo y usa su fila.',
+        });
+      }
+      const id = newToken();
+      const ts = nowIso();
+      db.prepare(
+        'INSERT INTO participantes (id, bote_id, nombre, estado, apuntado, creado_en) VALUES (?,?,?,?,?,?)'
+      ).run(id, bote.id, nombre, 'pendiente', 1, ts);
+      addAudit(db, bote.id, id, 'participante_apuntado', `${nombre} se ha apuntado desde el enlace`, 'participante', ts);
+      const p = stmt.participante.get(id, bote.id);
+      return send(res, 201, { ok: true, participante: publicParticipante(p) });
     }
 
     // ---- Login organizador ----
@@ -546,7 +589,7 @@ export function createApp({ db, publicDir, adminPassword = '' }) {
         const sets = [];
         const vals = [];
         const cambios = [];
-        for (const k of ['titulo', 'descripcion', 'cuota_centavos', 'plazo', 'bizum', 'enlace_pago']) {
+        for (const k of ['titulo', 'descripcion', 'cuota_centavos', 'plazo', 'bizum', 'enlace_pago', 'organizador', 'concepto']) {
           if (out[k] !== undefined) {
             sets.push(`${k} = ?`);
             vals.push(out[k]);

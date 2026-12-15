@@ -23,6 +23,7 @@ const S = {
   admin: null,
   adminBotes: null,
   adminError: null,
+  apuntando: false,
 };
 
 const ICONS = {
@@ -119,6 +120,14 @@ function iniciales(nombre) {
 
 function norm(s) {
   return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function miId(token) {
+  try { return localStorage.getItem('bc_yo_' + token) || null; } catch { return null; }
+}
+
+function guardarMiId(token, id) {
+  try { if (id) localStorage.setItem('bc_yo_' + token, id); else localStorage.removeItem('bc_yo_' + token); } catch { /* modo privado */ }
 }
 
 function restante(plazoIso) {
@@ -492,7 +501,7 @@ function nuevoCrear() {
   base.setHours(20, 0, 0, 0);
   return {
     step: 1, error: null,
-    datos: { titulo: '', descripcion: '', cuota: '15', plazo: toLocalInput(base.toISOString()), bizum: '', enlace_pago: '', participantes: '', pin: '', pin2: '' },
+    datos: { titulo: '', descripcion: '', organizador: '', cuota: '15', plazo: toLocalInput(base.toISOString()), bizum: '', concepto: '', enlace_pago: '', participantes: '', pin: '', pin2: '' },
   };
 }
 
@@ -506,13 +515,15 @@ function renderCreate(app) {
   if (c.step === 1) {
     contenido.append(
       campo('Título', el('input', { class: INPUT, id: 'f-titulo', maxlength: 80, placeholder: 'Regalo Profe Laura - 3ºB', value: d.titulo, autocomplete: 'off' }), 'Lo que verá todo el mundo.'),
-      campo('Descripción breve (opcional)', el('textarea', { class: INPUT + ' min-h-[88px]', id: 'f-desc', maxlength: 500, placeholder: 'Para qué es el bote, quién lo organiza…', value: d.descripcion })),
+      campo('Descripción breve (opcional)', el('textarea', { class: INPUT + ' min-h-[88px]', id: 'f-desc', maxlength: 500, placeholder: 'Para qué es el bote, detalles útiles…', value: d.descripcion })),
+      campo('Organiza (opcional)', el('input', { class: INPUT, id: 'f-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: d.organizador, autocomplete: 'off' }), 'Nombre de quien lleva el bote. Se muestra en la ficha pública.'),
       campo('Cuota por persona (€)', el('input', { class: INPUT, id: 'f-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: d.cuota }), 'Cada participante sabrá exactamente cuánto le toca.'),
     );
   } else if (c.step === 2) {
     contenido.append(
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'f-plazo', type: 'datetime-local', value: d.plazo }), 'Se muestra en la hora local de cada móvil.'),
       campo('Teléfono para Bizum (opcional)', el('input', { class: INPUT, id: 'f-bizum', inputmode: 'tel', maxlength: 30, placeholder: '600 123 456', value: d.bizum })),
+      campo('Concepto del pago (opcional)', el('input', { class: INPUT, id: 'f-concepto', maxlength: 80, placeholder: 'Cumple de Marta', value: d.concepto }), 'Lo que se pide poner en el concepto del Bizum. Si lo dejas vacío, se usa el título.'),
       campo('Enlace de pago alternativo (opcional)', el('input', { class: INPUT, id: 'f-enlace', type: 'url', inputmode: 'url', maxlength: 500, placeholder: 'https://…', value: d.enlace_pago }), 'Si lo pones, el QR abrirá este enlace.'),
     );
   } else {
@@ -548,6 +559,7 @@ function renderCreate(app) {
       const body = {
         titulo: d.titulo.trim(), descripcion: d.descripcion.trim(), cuota_centavos: cuota,
         plazo: new Date(d.plazo).toISOString(), bizum: d.bizum.trim(), enlace_pago: d.enlace_pago.trim(),
+        organizador: d.organizador.trim(), concepto: d.concepto.trim(),
         pin: d.pin, participantes: d.participantes.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
       };
       let r;
@@ -589,14 +601,14 @@ function leerPaso(c, validar = false) {
   const v = (id) => document.getElementById(id)?.value ?? '';
   const d = c.datos;
   if (c.step === 1) {
-    d.titulo = v('f-titulo'); d.descripcion = v('f-desc'); d.cuota = v('f-cuota');
+    d.titulo = v('f-titulo'); d.descripcion = v('f-desc'); d.organizador = v('f-organizador'); d.cuota = v('f-cuota');
     if (!validar) return true;
     if (!d.titulo.trim()) { c.error = 'Pon un título al bote.'; return false; }
     const cuota = Number(d.cuota);
     if (!Number.isFinite(cuota) || cuota < 1) { c.error = 'La cuota debe ser al menos 1 €.'; return false; }
     if (cuota > 100000) { c.error = 'La cuota es demasiado alta.'; return false; }
   } else if (c.step === 2) {
-    d.plazo = v('f-plazo'); d.bizum = v('f-bizum'); d.enlace_pago = v('f-enlace');
+    d.plazo = v('f-plazo'); d.bizum = v('f-bizum'); d.concepto = v('f-concepto'); d.enlace_pago = v('f-enlace');
     if (!validar) return true;
     if (!d.plazo || !Number.isFinite(Date.parse(d.plazo))) { c.error = 'Elige una fecha y hora límite válidas.'; return false; }
     if (Date.parse(d.plazo) <= Date.now()) { c.error = 'El plazo tiene que estar en el futuro.'; return false; }
@@ -682,6 +694,7 @@ function renderPublic(app) {
   const c = p.counts;
   const hechos = c.total - c.pendientes;
   const pctPagado = c.total ? Math.round((c.verificados + c.en_revision) / c.total * 100) : 0;
+  const conceptoPago = (p.concepto || p.titulo || '').trim();
 
   const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
     el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),
@@ -700,7 +713,7 @@ function renderPublic(app) {
     (p.bizum || p.enlace_pago)
       ? el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: abrirQR }, icon('qr', 'h-5 w-5'), 'Ver código QR')
       : el('p', { class: 'mt-3 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.'),
-    p.bizum ? el('p', { class: 'mt-2 text-center text-xs text-stone-500' }, `Envía exactamente ${money(p.cuota_centavos)} con tu nombre en el concepto.`) : null,
+    p.bizum ? el('p', { class: 'mt-2 text-center text-xs text-stone-500' }, `Envía exactamente ${money(p.cuota_centavos)} con el concepto «${conceptoPago}».`) : null,
   );
 
   const lista = construirListaPublica();
@@ -735,6 +748,7 @@ function renderPublic(app) {
       el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
         el('h1', { class: 'text-2xl font-extrabold leading-tight tracking-tight' }, p.titulo),
         p.descripcion ? el('p', { class: 'mt-1.5 text-sm leading-relaxed text-stone-600' }, p.descripcion) : null,
+        p.organizador ? el('p', { class: 'mt-2 inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700 ring-1 ring-stone-200' }, icon('users', 'h-3.5 w-3.5'), `Organiza: ${p.organizador}`) : null,
         el('div', { class: 'mt-4 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100' },
           el('div', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, 'Te toca poner'),
           el('div', { class: 'flex items-baseline justify-between gap-2' },
@@ -767,6 +781,16 @@ function renderPublic(app) {
         ),
         filtros,
         el('div', { class: 'mt-2' }, cont),
+        (() => {
+          const yaEstoy = miId(S.tokenGrupo) && p.participantes.some((x) => x.id === miId(S.tokenGrupo));
+          return el('div', { id: 'apuntarse-zona', class: 'mt-3 flex flex-col items-center gap-1 px-1' },
+            yaEstoy
+              ? el('p', { class: 'text-xs text-stone-500' }, 'Ya estás en la lista. Tu fila lleva la marca «Tú».')
+              : (p.participantes.length >= 50
+                ? el('p', { class: 'text-xs text-stone-500' }, 'La lista está llena (50 personas).')
+                : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), '¿No estás en la lista? Apúntate')),
+          );
+        })(),
       ),
       el('footer', { class: 'space-y-2 px-1 pt-2 text-center' },
         el('p', { class: 'text-xs text-stone-500' }, 'BoteClaro solo registra avisos de pago. El dinero se mueve por tu banco o en mano.'),
@@ -804,6 +828,7 @@ function construirListaPublica() {
 
 function filaPublica(x) {
   const e = ESTADOS[x.estado] || ESTADOS.pendiente;
+  const soyYo = !!miId(S.tokenGrupo) && miId(S.tokenGrupo) === x.id;
   const detalles = [];
   if (x.aviso_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1' }, icon('clock', 'h-3 w-3'), `Pagó el ${fechaCorta(x.aviso_en)}`));
   if (x.verificado_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1 text-emerald-700' }, icon('check', 'h-3 w-3'), `Verificado ${fechaCorta(x.verificado_en)}`));
@@ -812,6 +837,7 @@ function filaPublica(x) {
     el('div', { class: 'min-w-0 flex-1' },
       el('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
         el('span', { class: 'font-semibold leading-tight' }, x.nombre),
+        soyYo ? el('span', { class: 'rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white' }, 'Tú') : null,
         chipEstado(x.estado),
         x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
       ),
@@ -877,8 +903,54 @@ function abrirPago(x) {
         if (r.status === 409) cargarPublico();
         return;
       }
+      guardarMiId(S.tokenGrupo, x.id);
       cerrarModal();
       toast('Aviso enviado. El organizador lo revisará.');
+      await cargarPublico();
+    });
+    panel.append(form);
+  });
+}
+
+function abrirApuntarse() {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Apuntarte a la lista', 'Añade tu nombre tal como te conoce el grupo');
+    const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const form = el('form', { class: 'space-y-4', novalidate: true },
+      campo('Tu nombre', el('input', { class: INPUT, id: 'a-nombre', maxlength: 60, placeholder: 'Ej.: Nuria García', autocomplete: 'name' })),
+      el('p', { class: 'text-xs leading-relaxed text-stone-500' }, 'Si ya estás en la lista, búscate arriba y utiliza tu fila. No repitas nombres.'),
+      error,
+      el('div', { class: 'flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'submit', id: 'a-enviar', class: BTN_PRIMARY + ' flex-1' }, 'Apuntarme'),
+      ),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      error.classList.add('hidden');
+      const nombre = document.getElementById('a-nombre').value.trim();
+      if (!nombre) { error.textContent = 'Escribe tu nombre.'; error.classList.remove('hidden'); return; }
+      const btn = document.getElementById('a-enviar');
+      btn.disabled = true; btn.textContent = 'Apuntando…';
+      let r;
+      try {
+        r = await api(`/api/bote/${encodeURIComponent(S.tokenGrupo)}/apuntarse`, {
+          method: 'POST', body: { nombre },
+        });
+      } catch {
+        error.textContent = 'Sin conexión. No se ha podido apuntar; inténtalo de nuevo.';
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Apuntarme';
+        return;
+      }
+      if (!r.ok) {
+        error.textContent = r.json?.mensaje || mensajeError(r);
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Apuntarme';
+        if (r.status === 409) cargarPublico();
+        return;
+      }
+      guardarMiId(S.tokenGrupo, r.json.participante.id);
+      cerrarModal();
+      toast('Apuntado. Ahora puedes avisar cuando pagues.');
       await cargarPublico();
     });
     panel.append(form);
@@ -888,7 +960,8 @@ function abrirPago(x) {
 function abrirQR() {
   const p = S.pub;
   if (!p) return;
-  const texto = p.enlace_pago || `Bizum ${p.bizum}\n${money(p.cuota_centavos)}\n${p.titulo}\nConcepto: ${p.titulo}`;
+  const concepto = (p.concepto || p.titulo || '').trim();
+  const texto = p.enlace_pago || `Bizum ${p.bizum}\n${money(p.cuota_centavos)}\n${p.titulo}\nConcepto: ${concepto}`;
   abrirModal((panel) => {
     modalHeader(panel, p.enlace_pago ? 'Pagar con el móvil' : 'Datos para Bizum');
     let svg = null;
@@ -911,7 +984,7 @@ function abrirQR() {
           el('div', { class: 'rounded-2xl bg-stone-50 p-3 text-sm ring-1 ring-stone-200' },
             el('div', { class: 'flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Número'), el('span', { class: 'font-bold tabular-nums' }, p.bizum)),
             el('div', { class: 'mt-1 flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Importe'), el('span', { class: 'font-bold' }, money(p.cuota_centavos))),
-            el('div', { class: 'mt-1 flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Concepto'), el('span', { class: 'max-w-[60%] text-right font-medium' }, p.titulo)),
+            el('div', { class: 'mt-1 flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Concepto'), el('span', { class: 'max-w-[60%] text-right font-medium' }, concepto)),
           ),
           el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar número'),
         ),
@@ -1053,6 +1126,7 @@ function renderOrg(app) {
     ),
     el('div', { class: 'mt-4 flex flex-col gap-2' },
       el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: copiarResumen }, icon('share', 'h-4 w-4'), 'Copiar resumen para WhatsApp'),
+      b.token_grupo ? el('button', { type: 'button', class: BTN_SECONDARY + ' w-full', onclick: () => copiar(location.origin + '/?b=' + b.token_grupo, 'Enlace del grupo copiado.') }, icon('link', 'h-4 w-4'), 'Copiar enlace del grupo') : null,
       el('div', { class: 'grid grid-cols-2 gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), 'Añadir personas'),
         el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirEditarBote }, icon('edit', 'h-4 w-4'), 'Editar bote'),
@@ -1142,6 +1216,7 @@ function filaOrg(x) {
         el('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
           el('span', { class: 'font-semibold leading-tight' }, x.nombre),
           chipEstado(x.estado),
+          x.apuntado ? el('span', { class: 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200' }, 'Se apuntó') : null,
           x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
         ),
         el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${money(importe)}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
@@ -1303,9 +1378,11 @@ function abrirEditarBote() {
     const form = el('form', { class: 'space-y-4', novalidate: true },
       campo('Título', el('input', { class: INPUT, id: 'b-titulo', maxlength: 80, value: b.titulo })),
       campo('Descripción', el('textarea', { class: INPUT + ' min-h-[72px]', id: 'b-desc', maxlength: 500, value: b.descripcion })),
+      campo('Organiza', el('input', { class: INPUT, id: 'b-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: b.organizador })),
       campo('Cuota por persona (€)', el('input', { class: INPUT, id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2) }), 'Lo ya verificado conserva el importe con el que se registró.'),
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'b-plazo', type: 'datetime-local', value: toLocalInput(b.plazo) })),
       campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
+      campo('Concepto del pago', el('input', { class: INPUT, id: 'b-concepto', maxlength: 80, placeholder: 'Si lo dejas vacío, se usa el título', value: b.concepto })),
       campo('Enlace de pago', el('input', { class: INPUT, id: 'b-enlace', type: 'url', maxlength: 500, placeholder: 'https://…', value: b.enlace_pago })),
       campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, El PIN anterior deja de funcionar.'),
       err,
@@ -1335,6 +1412,7 @@ function abrirEditarBote() {
         titulo, descripcion: document.getElementById('b-desc').value.trim(),
         cuota_centavos: Math.round(cuota * 100), plazo: new Date(plazo).toISOString(),
         bizum: document.getElementById('b-bizum').value.trim(), enlace_pago: document.getElementById('b-enlace').value.trim(),
+        organizador: document.getElementById('b-organizador').value.trim(), concepto: document.getElementById('b-concepto').value.trim(),
       };
       if (pin) body.pin = pin;
       const btn = document.getElementById('b-guardar');
@@ -1382,8 +1460,10 @@ function resumenWhatsApp(d) {
   const lines = [];
   lines.push(`*${b.titulo}* 🎁`);
   if (b.descripcion) lines.push(b.descripcion);
+  if (b.organizador) lines.push(`Organiza: ${b.organizador}`);
   lines.push('');
   lines.push(`💶 Cuota: ${money(b.cuota_centavos)} por persona`);
+  if (b.bizum && b.concepto) lines.push(`📝 Concepto: ${b.concepto}`);
   lines.push(`⏳ ${plazo} · hasta el ${fechaCorta(b.plazo)}`);
   if (b.bizum) lines.push(`📱 Bizum: ${b.bizum}`);
   if (b.enlace_pago) lines.push(`🔗 Pagar: ${b.enlace_pago}`);

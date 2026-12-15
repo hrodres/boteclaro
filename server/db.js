@@ -15,6 +15,10 @@ export function openDb(file) {
   const cols = db.prepare('PRAGMA table_info(botes)').all().map((c) => c.name);
   if (!cols.includes('es_demo')) db.exec('ALTER TABLE botes ADD COLUMN es_demo INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('token_grupo')) db.exec("ALTER TABLE botes ADD COLUMN token_grupo TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes('organizador')) db.exec("ALTER TABLE botes ADD COLUMN organizador TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes('concepto')) db.exec("ALTER TABLE botes ADD COLUMN concepto TEXT NOT NULL DEFAULT ''");
+  const pcols = db.prepare('PRAGMA table_info(participantes)').all().map((c) => c.name);
+  if (!pcols.includes('apuntado')) db.exec('ALTER TABLE participantes ADD COLUMN apuntado INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 

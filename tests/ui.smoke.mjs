@@ -200,9 +200,11 @@ try {
     await p2.goto(base + '/', { waitUntil: 'networkidle' });
     await p2.getByRole('button', { name: 'Crear un bote' }).click();
     await p2.fill('#f-titulo', 'Cena de fin de año');
+    await p2.fill('#f-organizador', 'Héctor');
     await p2.fill('#f-cuota', '25');
     await p2.getByRole('button', { name: 'Siguiente' }).click();
     await p2.fill('#f-bizum', '611 222 333');
+    await p2.fill('#f-concepto', 'Cena fin de año');
     await p2.getByRole('button', { name: 'Siguiente' }).click();
     await p2.fill('#f-participantes', 'Ana\nLuis\nAna');
     await p2.fill('#f-pin', '4321');
@@ -214,7 +216,10 @@ try {
     assert.match(txt, /Enlace de organizador/);
     await p2.getByRole('button', { name: 'Ir al bote' }).click();
     await p2.waitForSelector('h1:has-text("Cena de fin de año")');
-    assert.match(await p2.locator('main').innerText(), /Faltan 2 de 2 personas/);
+    const txtPub = await p2.locator('main').innerText();
+    assert.match(txtPub, /Faltan 2 de 2 personas/);
+    assert.match(txtPub, /Organiza: Héctor/);
+    assert.match(txtPub, /concepto «Cena fin de año»/);
     await ctx2.close();
   });
 
@@ -233,8 +238,8 @@ try {
     const txt = await p3.locator('main').innerText();
     assert.match(txt, /Regalo Profe Laura/);
     assert.match(txt, /15,00\s?€/);
-    // reset de PIN en un bote
-    await p3.locator('article', { hasText: 'Regalo Profe Laura' }).getByRole('button', { name: 'Resetear PIN' }).click();
+    // reset de PIN en el bote creado en la prueba anterior (no en el demo, que se usa en otras pruebas)
+    await p3.locator('article', { hasText: 'Cena de fin de año' }).getByRole('button', { name: 'Resetear PIN' }).click();
     await p3.waitForSelector('[role=dialog]');
     await p3.getByRole('button', { name: 'Resetear PIN' }).last().click();
     await p3.waitForSelector('text=PIN nuevo');
@@ -242,6 +247,36 @@ try {
     assert.match(pin, /^\d{6}$/);
     await p3.locator('[role=dialog]').getByRole('button', { name: 'Cerrar', exact: true }).last().click();
     await ctx3.close();
+  });
+
+  await check('autoapuntado: apuntarse, marca Tú y Se apuntó en el panel', async () => {
+    const ctx5 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const p5 = await ctx5.newPage();
+    p5.setDefaultTimeout(8000);
+    await p5.goto(urlGrupo, { waitUntil: 'networkidle' });
+    await p5.getByRole('button', { name: '¿No estás en la lista? Apúntate' }).click();
+    await p5.waitForSelector('[role=dialog]');
+    await p5.fill('#a-nombre', 'Nuria Test');
+    await p5.getByRole('button', { name: 'Apuntarme', exact: true }).click();
+    await p5.waitForSelector('[role=dialog]', { state: 'detached' });
+    await p5.waitForSelector('#lista-pub li:has-text("Nuria Test")');
+    const fila = p5.locator('#lista-pub li', { hasText: 'Nuria Test' });
+    assert.match(await fila.innerText(), /Tú/);
+    assert.match(await fila.innerText(), /Pendiente/);
+    assert.match(await p5.locator('#apuntarse-zona').innerText(), /Ya estás en la lista/);
+    // duplicado: debe mostrar error
+    const token5 = new URL(urlGrupo).searchParams.get('b');
+    const dup = await p5.evaluate(async ({ token }) => {
+      const r = await fetch('/api/bote/' + token + '/apuntarse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: 'nuria test' }) });
+      return { status: r.status, json: await r.json() };
+    }, { token: token5 });
+    assert.equal(dup.status, 409);
+    assert.equal(dup.json.error, 'ya_existe');
+    await ctx5.close();
+    // en el panel del organizador aparece la marca
+    await page.goto(urlOrg, { waitUntil: 'networkidle' });
+    await page.waitForSelector('main li:has-text("Nuria Test")');
+    assert.match(await page.locator('main li', { hasText: 'Nuria Test' }).first().innerText(), /Se apuntó/);
   });
 
   await check('cuenta atrás muestra segundos', async () => {

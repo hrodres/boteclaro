@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS botes (
   plazo TEXT NOT NULL,                 -- ISO UTC
   bizum TEXT NOT NULL DEFAULT '',
   enlace_pago TEXT NOT NULL DEFAULT '',
+  organizador TEXT NOT NULL DEFAULT '',  -- quién organiza, visible en la ficha
+  concepto TEXT NOT NULL DEFAULT '',     -- concepto de pago; vacío = usar el título
   token_grupo TEXT NOT NULL DEFAULT '',   -- en claro: el organizador lo necesita para compartir el enlace
   token_grupo_hash TEXT NOT NULL UNIQUE,
   token_org_hash TEXT NOT NULL UNIQUE,
@@ -34,6 +36,7 @@ CREATE TABLE IF NOT EXISTS participantes (
   importe_centavos INTEGER,            -- snapshot al avisar; evita descuadres si cambia la cuota
   aviso_fuera_plazo INTEGER NOT NULL DEFAULT 0,
   editado_por_organizador INTEGER NOT NULL DEFAULT 0,
+  apuntado INTEGER NOT NULL DEFAULT 0,  -- se apuntó él mismo desde el enlace
   creado_en TEXT NOT NULL,
   eliminado_en TEXT
 );
