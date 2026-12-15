@@ -1031,7 +1031,7 @@ function renderPin(app) {
                   e.preventDefault();
                   err.classList.add('hidden');
                   const pin = input.value.trim();
-                  if (!/^\d{6,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
+                  if (!/^\d{4,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
                   const btn = form.querySelector('button[type=submit]');
                   btn.disabled = true; btn.textContent = 'Comprobando…';
                   let r;

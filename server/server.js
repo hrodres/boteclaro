@@ -541,10 +541,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         const restante = Math.ceil((Date.parse(bote.pin_bloqueado_hasta) - Date.parse(ts)) / 60000);
         return fail(res, 429, 'bloqueado', { minutos: restante });
       }
-      if (!validPin(body.pin)) {
-        // Cuenta como intento fallido para no permitir enumerar formatos.
-      }
-      const ok = validPin(body.pin) && verifyPin(body.pin, bote.pin_hash, bote.pin_salt);
+      // En login aceptamos también PIN antiguos de 4-5 cifras ya guardados; los nuevos exigen 6-12.
+      const pinFormatoLogin = typeof body.pin === 'string' && /^\d{4,12}$/.test(body.pin);
+      const ok = pinFormatoLogin && verifyPin(body.pin, bote.pin_hash, bote.pin_salt);
       if (!ok) {
         let intentos = bote.pin_intentos + 1;
         let bloqueado = null;
@@ -907,6 +906,14 @@ export function startFromEnv() {
   const db = openDb(path.join(dataDir, 'boteclaro.db'));
   const publicDir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
   const demo = seedDemo(db);
+  // El demo creado antes del cambio de PIN (1234) se migra a 123456 al arrancar.
+  {
+    const filaDemo = db.prepare('SELECT id, pin_hash, pin_salt FROM botes WHERE es_demo = 1 AND borrado_en IS NULL LIMIT 1').get();
+    if (filaDemo && verifyPin('1234', filaDemo.pin_hash, filaDemo.pin_salt)) {
+      const { hash, salt } = hashPin('123456');
+      db.prepare('UPDATE botes SET pin_hash = ?, pin_salt = ? WHERE id = ?').run(hash, salt, filaDemo.id);
+    }
+  }
   if (demo) {
     console.log('Bote demo creado:');
     console.log(`  Participantes: http://localhost:${port}${demo.urlGrupo}`);
