@@ -163,12 +163,13 @@ function mensajeError(r, fallback = 'Algo no ha ido bien. Inténtalo de nuevo.')
   if (!r) return 'Sin conexión con el servidor. Comprueba tu red e inténtalo otra vez.';
   const j = r.json || {};
   if (r.status === 0) return 'Sin conexión con el servidor.';
-  if (j.error === 'validacion') return 'Revisa los campos marcados.';
+  if (j.error === 'validacion') return (typeof j.mensaje === 'string' && j.mensaje.trim()) ? j.mensaje : 'Revisa los campos marcados.';
   if (j.error === 'bloqueado') return `Demasiados intentos fallidos. Vuelve a probar en ${j.minutos} minutos.`;
   if (j.error === 'ya_avisado') return j.mensaje || 'Otra persona ya avisó de este pago.';
   if (j.error === 'sesion') return 'La sesión ha caducado. Vuelve a abrir tu enlace de organizador.';
   if (j.error === 'estado_invalido') return 'Ese participante ya no está en revisión. Actualiza la lista.';
   if (r.status === 429) return 'Demasiados intentos. Espera un poco.';
+  if (typeof j.mensaje === 'string' && j.mensaje.trim()) return j.mensaje;
   return fallback;
 }
 
@@ -539,7 +540,7 @@ function renderCreate(app) {
       ? el('button', { type: 'button', class: BTN_SECONDARY, onclick: () => { leerPaso(c); c.step--; c.error = null; render(); } }, icon('left', 'h-4 w-4'), 'Atrás')
       : el('button', { type: 'button', class: BTN_GHOST, onclick: irInicio }, 'Cancelar'),
     c.step < 3
-      ? el('button', { type: 'button', class: BTN_PRIMARY + ' flex-1', onclick: () => { if (leerPaso(c, true)) { c.step++; c.error = null; render(); } } }, 'Siguiente', icon('right', 'h-4 w-4'))
+      ? el('button', { type: 'button', class: BTN_PRIMARY + ' flex-1', onclick: () => { if (leerPaso(c, true)) { c.step++; c.error = null; } render(); } }, 'Siguiente', icon('right', 'h-4 w-4'))
       : el('button', { type: 'submit', id: 'btn-crear', class: BTN_PRIMARY + ' flex-1' }, 'Crear bote'),
   );
 
@@ -1045,7 +1046,9 @@ function renderPin(app) {
                   catch { err.textContent = 'Sin conexión con el servidor.'; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar'; return; }
                   if (!r.ok) {
                     err.textContent = r.json?.error === 'credenciales'
-                      ? (r.json.intentos_restantes != null ? `PIN incorrecto. Te quedan ${r.json.intentos_restantes} intentos.` : 'PIN incorrecto.')
+                      ? (r.json.intentos_restantes != null
+                        ? `PIN incorrecto. Te quedan ${r.json.intentos_restantes} intentos.`
+                        : (r.json.minutos != null ? `Demasiados intentos. Prueba de nuevo en ${r.json.minutos} minutos.` : 'PIN incorrecto.'))
                       : mensajeError(r);
                     err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar';
                     if (r.status === 401 || r.status === 429) input.select();
@@ -1323,9 +1326,18 @@ function abrirEditarParticipante(x) {
       };
       const btn = document.getElementById('e-guardar');
       btn.disabled = true; btn.textContent = 'Guardando…';
-      const r = await accion(async () => api(`/api/org/participantes/${x.id}`, { method: 'PATCH', body }));
-      if (r) { S.org = r.json; cerrarModal(); toast(`${nombre} actualizado.`); render(); }
-      else { btn.disabled = false; btn.textContent = 'Guardar'; }
+      let r;
+      try { r = await api(`/api/org/participantes/${x.id}`, { method: 'PATCH', body }); }
+      catch {
+        err.textContent = 'Sin conexión. No se ha guardado el cambio.';
+        err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Guardar'; return;
+      }
+      if (!r.ok) {
+        if (r.status === 401) { S.view = 'pin'; render(); return; }
+        err.textContent = mensajeError(r); err.classList.remove('hidden');
+        btn.disabled = false; btn.textContent = 'Guardar'; return;
+      }
+      S.org = r.json; cerrarModal(); toast(`${nombre} actualizado.`); render();
     });
     // eliminar en dos pasos
     let armado = false;
@@ -1419,9 +1431,18 @@ function abrirEditarBote() {
       if (pin) body.pin = pin;
       const btn = document.getElementById('b-guardar');
       btn.disabled = true; btn.textContent = 'Guardando…';
-      const r = await accion(async () => api('/api/org/bote', { method: 'PATCH', body }));
-      if (r) { S.org = r.json; cerrarModal(); toast(pin ? 'Bote actualizado. PIN cambiado.' : 'Bote actualizado.'); render(); }
-      else { btn.disabled = false; btn.textContent = 'Guardar cambios'; }
+      let r;
+      try { r = await api('/api/org/bote', { method: 'PATCH', body }); }
+      catch {
+        err.textContent = 'Sin conexión. No se ha guardado el cambio.';
+        err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Guardar cambios'; return;
+      }
+      if (!r.ok) {
+        if (r.status === 401) { S.view = 'pin'; render(); return; }
+        err.textContent = mensajeError(r); err.classList.remove('hidden');
+        btn.disabled = false; btn.textContent = 'Guardar cambios'; return;
+      }
+      S.org = r.json; cerrarModal(); toast(pin ? 'Bote actualizado. PIN cambiado.' : 'Bote actualizado.'); render();
     });
     let armado = false;
     const btnDel = zonaPeligro.querySelector('#b-borrar');
@@ -1564,7 +1585,9 @@ function renderAdmin(app) {
         catch { err.textContent = 'Sin conexión con el servidor.'; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar'; return; }
         if (!r.ok) {
           err.textContent = r.json?.error === 'credenciales'
-            ? (r.json.intentos_restantes != null ? `Contraseña incorrecta. Te quedan ${r.json.intentos_restantes} intentos.` : 'Contraseña incorrecta.')
+            ? (r.json.intentos_restantes != null
+              ? `Contraseña incorrecta. Te quedan ${r.json.intentos_restantes} intentos.`
+              : (r.json.minutos != null ? `Demasiados intentos fallidos. Vuelve a probar en ${r.json.minutos} minutos.` : 'Contraseña incorrecta.'))
             : (r.json?.error === 'bloqueado' ? `Demasiados intentos. Prueba en ${r.json.minutos} minutos.` : (r.json?.error === 'admin_no_configurado' ? 'El panel de admin no está configurado.' : mensajeError(r)));
           err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar';
           if (r.status === 401 || r.status === 429) input.select();

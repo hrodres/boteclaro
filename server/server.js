@@ -89,7 +89,11 @@ function parseCookies(req) {
   const out = {};
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      const raw = part.slice(i + 1).trim();
+      try { out[part.slice(0, i).trim()] = decodeURIComponent(raw); }
+      catch { out[part.slice(0, i).trim()] = raw; }
+    }
   }
   return out;
 }
@@ -668,6 +672,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         const body = await readBody(req);
         const { out, errores } = normalizeBoteInput(body, { requireAll: false });
         if (errores.length) return fail(res, 400, 'validacion', { campos: errores });
+        if (out.plazo !== undefined && Date.parse(out.plazo) <= Date.now()) {
+          return fail(res, 400, 'validacion', { campos: ['plazo'], mensaje: 'El plazo debe ser futuro.' });
+        }
         if (out.plazo !== undefined && Date.parse(out.plazo) > Date.now() + MAX_PLAZO_MS) {
           return fail(res, 400, 'validacion', { campos: ['plazo'], mensaje: 'El plazo máximo es de 30 días.' });
         }
@@ -726,7 +733,17 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         let nuevo = { ...p };
         if (body.nombre !== undefined) {
           const nombre = str(body.nombre, 60);
-          if (!nombre) errs.push('nombre'); else { nuevo.nombre = nombre; }
+          if (!nombre) errs.push('nombre');
+          else {
+            const key = normNombre(nombre);
+            const repetido = stmt.participantes.all(bote.id).some((x) => x.id !== p.id && normNombre(x.nombre) === key);
+            if (repetido) {
+              return fail(res, 409, 'ya_existe', {
+                mensaje: 'Ya hay alguien con ese nombre en la lista. Elige otro o usa su fila.',
+              });
+            }
+            nuevo.nombre = nombre;
+          }
         }
         if (body.estado !== undefined) {
           if (!['pendiente', 'en_revision', 'verificado'].includes(body.estado)) errs.push('estado');
@@ -895,7 +912,9 @@ export function startFromEnv() {
   if (!adminPassword) console.log('Admin desactivado (define ADMIN_PASSWORD de 8+ caracteres para activarlo)');
   const exemptIps = (process.env.RATE_LIMIT_EXEMPT || '').split(',').map((x) => x.trim()).filter(Boolean);
   if (exemptIps.length) console.log(`Rate limit exento para IPs: ${exemptIps.join(', ')}`);
-  const app = createApp({ db, publicDir, adminPassword, exemptIps });
+  const rateLimits = process.env.RATE_LIMITS === 'off' ? false : RATE_LIMITS;
+  if (rateLimits === false) console.log('Rate limit desactivado (RATE_LIMITS=off)');
+  const app = createApp({ db, publicDir, adminPassword, exemptIps, rateLimits });
   app.listen(port, '0.0.0.0', () => console.log(`BoteClaro escuchando en http://0.0.0.0:${port}`));
   return { app, db };
 }
