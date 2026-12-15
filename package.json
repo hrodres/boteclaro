@@ -1,0 +1,20 @@
+{
+  "name": "boteclaro",
+  "version": "1.0.0",
+  "description": "BoteClaro: botes compartidos para grupos de WhatsApp",
+  "scripts": {
+    "start": "node server/server.js",
+    "build": "tailwindcss -i src/input.css -o public/app.css",
+    "test": "node --test tests/api.test.js",
+    "test:ui": "node tests/ui.smoke.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "playwright-core": "^1.60.0",
+    "tailwindcss": "^4.3.5"
+  }
+}

@@ -1,0 +1,232 @@
+// Pruebas de interfaz con Chromium (playwright-core). Uso:
+//   node tests/ui.smoke.mjs
+// Arranca el servidor sobre una base temporal con el bote demo y recorre la UI.
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+
+const CHROME = process.env.CHROME_PATH || '/root/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome';
+const PORT = 8123;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-ui-'));
+const root = path.resolve(import.meta.dirname, '..');
+
+const srv = spawn(process.execPath, ['server/server.js'], {
+  cwd: root,
+  env: { ...process.env, DATA_DIR: dataDir, PORT: String(PORT) },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let srvOut = '';
+srv.stdout.on('data', (d) => { srvOut += d; });
+srv.stderr.on('data', (d) => { srvOut += d; });
+
+async function waitServer() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}/api/salud`);
+      if (r.ok) return;
+    } catch { /* aún arrancando */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('servidor no arrancó:\n' + srvOut);
+}
+
+const base = `http://127.0.0.1:${PORT}`;
+let browser;
+let fallos = 0;
+async function check(nombre, fn) {
+  try { await fn(); console.log('✔', nombre); }
+  catch (e) { fallos++; console.log('✖', nombre, '\n ', e.message.split('\n')[0]); }
+}
+
+try {
+  await waitServer();
+  const links = fs.readFileSync(path.join(dataDir, 'demo-links.txt'), 'utf8');
+  const urlGrupo = links.match(/Participantes: (\S+)/)[1].replace('http://localhost:' + PORT, base);
+  const urlOrg = links.match(/Organizador:\s+(\S+)/)[1].replace('http://localhost:' + PORT, base);
+  const tokenGrupo = new URL(urlGrupo).searchParams.get('b');
+
+  browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errores = [];
+  page.on('pageerror', (e) => errores.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errores.push('console: ' + m.text()); });
+
+  await check('portada carga y ofrece crear/demo', async () => {
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    assert.match(await page.locator('h1').first().innerText(), /Saber quién ha pagado/);
+    assert.equal(await page.getByRole('button', { name: 'Crear un bote' }).count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'Ver el bote de ejemplo' }).count(), 1);
+  });
+
+  await check('demo abre la vista pública', async () => {
+    await page.getByRole('button', { name: 'Ver el bote de ejemplo' }).click();
+    await page.waitForSelector('h1:has-text("Regalo Profe Laura")');
+    assert.match(await page.locator('h1').innerText(), /Regalo Profe Laura/);
+    assert.match(await page.locator('text=Faltan 3 de 9 personas').first().innerText(), /Faltan 3 de 9/);
+    assert.equal(await page.locator('#countdown').count(), 1);
+    const cd = await page.locator('#countdown').innerText();
+    assert.match(cd, /Días/i); assert.match(cd, /Horas/i); assert.match(cd, /Minutos/i);
+  });
+
+  await check('vista pública no muestra dinero total, auditoría ni edición', async () => {
+    const html = await page.locator('main').innerText();
+    assert.ok(!/Centro de control|Historial|auditor|recaudad|total/i.test(html), 'texto financiero/auditoría visible');
+    assert.ok(!/45,00|135,00/.test(html), 'totales de dinero visibles');
+    assert.equal(await page.getByRole('button', { name: 'Confirmar' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Editar' }).count(), 0);
+  });
+
+  await check('nota privada no aparece; pública sí', async () => {
+    const html = await page.locator('main').innerText();
+    assert.ok(!html.includes('Transferencia del Banco X, ref. 4471'), 'nota privada visible');
+    assert.ok(html.includes('Bizum del regalo'), 'nota pública ausente');
+  });
+
+  await check('filtros y búsqueda funcionan', async () => {
+    await page.getByRole('button', { name: 'Pendientes' }).click();
+    assert.equal(await page.locator('#lista-pub li').count(), 3);
+    await page.getByRole('button', { name: 'Pagados' }).click();
+    assert.equal(await page.locator('#lista-pub li').count(), 6);
+    await page.getByRole('button', { name: 'Todos' }).click();
+    await page.fill('#buscar', 'marta');
+    assert.equal(await page.locator('#lista-pub li').count(), 1);
+    await page.fill('#buscar', 'zzzz');
+    assert.match(await page.locator('#lista-pub').innerText(), /Nadie coincide/);
+    await page.fill('#buscar', '');
+  });
+
+  await check('marcar "Ya he pagado" en pendiente → En revisión', async () => {
+    await page.getByRole('button', { name: 'Ya he pagado' }).first().click();
+    await page.waitForSelector('[role=dialog]');
+    assert.match(await page.locator('[role=dialog]').innerText(), /Avisas como David Torres/);
+    await page.locator('[role=dialog] label', { hasText: 'Efectivo' }).click();
+    await page.fill('#p-nota', 'Pagado en mano');
+    await page.getByRole('button', { name: 'Avisar del pago' }).click();
+    await page.waitForSelector('[role=dialog]', { state: 'detached' });
+    await page.waitForSelector('text=Faltan 2 de 9 personas');
+    // David ahora está en revisión
+    const fila = page.locator('#lista-pub li', { hasText: 'David Torres' });
+    assert.match(await fila.innerText(), /En revisión/);
+    assert.match(await fila.innerText(), /Pagó el/);
+    // la nota privada no se publica
+    assert.ok(!(await fila.innerText()).includes('Pagado en mano'));
+  });
+
+  await check('QR del ejemplo abre con SVG escaneable', async () => {
+    await page.getByRole('button', { name: 'Ver código QR' }).click();
+    await page.waitForSelector('[role=dialog]');
+    const txt = await page.locator('[role=dialog]').innerText();
+    assert.match(txt, /Escanea el QR/);
+    assert.ok(await page.locator('[role=dialog] svg').count() >= 1, 'sin SVG de QR');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[role=dialog]', { state: 'detached' });
+  });
+
+  await check('modo organizador sin sesión explica cómo entrar', async () => {
+    await page.getByRole('button', { name: 'Modo Organizador' }).click();
+    await page.waitForSelector('[role=dialog]');
+    const txt = await page.locator('[role=dialog]').innerText();
+    assert.match(txt, /enlace secreto/i);
+    await page.locator('[role=dialog] button').filter({ hasText: /^Cerrar$/ }).click();
+  });
+
+  await check('PIN incorrecto muestra intentos restantes y PIN correcto entra', async () => {
+    await page.goto(urlOrg, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#pin');
+    await page.fill('#pin', '9999');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.waitForSelector('text=PIN incorrecto');
+    await page.fill('#pin', '1234');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.waitForSelector('text=Copiar resumen para WhatsApp');
+    assert.match(await page.locator('main').innerText(), /Verificado/);
+    assert.ok((await page.locator('main').innerText()).includes('Historial'));
+  });
+
+  await check('panel organizador muestra dinero y permite confirmar', async () => {
+    const txt = await page.locator('main').innerText();
+    assert.match(txt, /Verificado/); assert.match(txt, /En revisión/); assert.match(txt, /Pendiente/);
+    assert.match(txt, /45,00\s?€/); // 3 verificados * 15
+    // Confirmar el aviso de David (en revisión)
+    const fila = page.locator('main li', { hasText: 'David Torres' }).first();
+    await fila.getByRole('button', { name: 'Confirmar' }).click();
+    await page.waitForSelector('main li:has-text("David Torres") >> text=Verificado');
+  });
+
+  await check('confirmar un pendiente no ofrece botón Confirmar', async () => {
+    const fila = page.locator('main li', { hasText: 'Elena Vidal' }).first();
+    assert.equal(await fila.getByRole('button', { name: 'Confirmar' }).count(), 0);
+    assert.equal(await fila.getByRole('button', { name: 'Editar' }).count(), 1);
+  });
+
+  await check('editar participante: cambiar estado y ver reflejo público', async () => {
+    const fila = page.locator('main li', { hasText: 'Elena Vidal' }).first();
+    await fila.getByRole('button', { name: 'Editar' }).click();
+    await page.waitForSelector('[role=dialog]');
+    await page.selectOption('#e-estado', 'verificado');
+    await page.selectOption('#e-metodo', 'transferencia');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await page.waitForSelector('[role=dialog]', { state: 'detached' });
+    await page.waitForSelector('main li:has-text("Elena Vidal") >> text=Verificado');
+    await page.goto(urlGrupo, { waitUntil: 'networkidle' });
+    const pub = page.locator('#lista-pub li', { hasText: 'Elena Vidal' });
+    assert.match(await pub.innerText(), /Verificado/);
+    assert.match(await pub.innerText(), /Registrado o editado por el organizador/);
+  });
+
+  await check('copiar resumen para WhatsApp incluye lo esencial', async () => {
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto(urlOrg, { waitUntil: 'networkidle' });
+    await page.waitForSelector('text=Copiar resumen para WhatsApp');
+    // ya hay sesión en la cookie: debería entrar directo al panel
+    await page.getByRole('button', { name: 'Copiar resumen para WhatsApp' }).click();
+    await page.waitForSelector('text=Resumen copiado');
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(clip, /Regalo Profe Laura/);
+    assert.match(clip, /Cuota: 15,00\s?€/);
+    assert.match(clip, /Bizum: 600 123 456/);
+    assert.match(clip, /\?b=/);
+  });
+
+  await check('crear bote desde cero en 3 pasos', async () => {
+    const ctx2 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const p2 = await ctx2.newPage();
+    p2.setDefaultTimeout(8000);
+    await p2.goto(base + '/', { waitUntil: 'networkidle' });
+    await p2.getByRole('button', { name: 'Crear un bote' }).click();
+    await p2.fill('#f-titulo', 'Cena de fin de año');
+    await p2.fill('#f-cuota', '25');
+    await p2.getByRole('button', { name: 'Siguiente' }).click();
+    await p2.fill('#f-bizum', '611 222 333');
+    await p2.getByRole('button', { name: 'Siguiente' }).click();
+    await p2.fill('#f-participantes', 'Ana\nLuis\nAna');
+    await p2.fill('#f-pin', '4321');
+    await p2.fill('#f-pin2', '4321');
+    await p2.getByRole('button', { name: 'Crear bote' }).click();
+    await p2.waitForSelector('text=Guarda estos dos enlaces');
+    const txt = await p2.locator('main').innerText();
+    assert.match(txt, /Enlace para el grupo/);
+    assert.match(txt, /Enlace de organizador/);
+    await p2.getByRole('button', { name: 'Ir al bote' }).click();
+    await p2.waitForSelector('h1:has-text("Cena de fin de año")');
+    assert.match(await p2.locator('main').innerText(), /Faltan 2 de 2 personas/);
+    await ctx2.close();
+  });
+
+  await check('sin errores de JS en consola', async () => {
+    // quitamos el 401 esperado de /api/org/bote al pulsar Modo Organizador sin sesión (es una comprobación normal)
+    const reales = errores.filter((e) => !/401|Failed to load resource/.test(e));
+    assert.deepEqual(reales, []);
+  });
+} finally {
+  if (browser) await browser.close();
+  srv.kill();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+}
+console.log(fallos ? `\n${fallos} prueba(s) fallida(s)` : '\nTodo OK');
+process.exit(fallos ? 1 : 0);

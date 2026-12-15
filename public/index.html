@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#fafaf9">
+  <title>BoteClaro · Botes compartidos para grupos de WhatsApp</title>
+  <meta name="description" content="Gestiona pagos compartidos de grupos de WhatsApp sin listas copiadas y pegadas. Sin registro, sin líos.">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body class="bg-stone-50 text-stone-900 antialiased">
+  <a href="#contenido" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-xl focus:bg-stone-900 focus:px-4 focus:py-2 focus:text-white">Saltar al contenido</a>
+  <div id="app"></div>
+  <div id="modales"></div>
+  <div id="offline" class="fixed inset-x-0 bottom-0 z-[70] hidden bg-amber-500 px-4 py-2 text-center text-sm font-medium text-stone-900">Sin conexión. Los cambios no se guardarán hasta que vuelva la red.</div>
+  <div id="toasts" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex flex-col items-center gap-2 px-4"></div>
+  <script src="/vendor/qrcode.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

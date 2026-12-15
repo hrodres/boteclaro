@@ -1,0 +1,639 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { openDb, sha256, newToken, hashPin, verifyPin } from './db.js';
+import { seedDemo } from './seed.js';
+
+const COOKIE = 'bc_sesion';
+const MAX_BODY = 64 * 1024;
+const PIN_MAX_INTENTOS = 5;
+const PIN_BLOQUEO_MS = 15 * 60 * 1000;
+const SESION_MS = 12 * 60 * 60 * 1000;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+const nowIso = () => new Date().toISOString();
+
+function send(res, status, payload, headers = {}) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...headers,
+  });
+  res.end(body);
+}
+
+function fail(res, status, code, extra = {}) {
+  send(res, status, { error: code, ...extra });
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(Object.assign(new Error('grande'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        resolve(parsed && typeof parsed === 'object' ? parsed : {});
+      } catch {
+        reject(Object.assign(new Error('json'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function str(v, max) {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (!s || s.length > max) return null;
+  return s;
+}
+
+function optStr(v, max) {
+  if (v === undefined || v === null) return '';
+  if (typeof v !== 'string' || v.trim().length > max) return null;
+  return v.trim();
+}
+
+function validEnlace(v) {
+  if (!v) return true;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function validPlazo(v) {
+  if (typeof v !== 'string') return false;
+  const t = Date.parse(v);
+  return Number.isFinite(t) && t > 0;
+}
+
+function normNombre(s) {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function addAudit(db, boteId, participanteId, accion, detalle, autor, cuando = nowIso()) {
+  db.prepare(
+    'INSERT INTO auditoria (bote_id, participante_id, accion, detalle, autor, creado_en) VALUES (?,?,?,?,?,?)'
+  ).run(boteId, participanteId, accion, detalle.slice(0, 500), autor, cuando);
+}
+
+function publicParticipante(p) {
+  return {
+    id: p.id,
+    nombre: p.nombre,
+    estado: p.estado,
+    metodo: p.metodo,
+    aviso_en: p.aviso_en,
+    verificado_en: p.verificado_en,
+    nota_publica: p.nota_publica ? p.nota : null,
+    editado_por_organizador: !!p.editado_por_organizador,
+    aviso_fuera_plazo: !!p.aviso_fuera_plazo,
+  };
+}
+
+function counts(rows) {
+  const c = { total: rows.length, pendientes: 0, en_revision: 0, verificados: 0 };
+  for (const p of rows) {
+    if (p.estado === 'pendiente') c.pendientes++;
+    else if (p.estado === 'en_revision') c.en_revision++;
+    else if (p.estado === 'verificado') c.verificados++;
+  }
+  c.faltan = c.pendientes;
+  return c;
+}
+
+export function createApp({ db, publicDir }) {
+  const stmt = {
+    boteByGrupo: db.prepare('SELECT * FROM botes WHERE token_grupo_hash = ? AND borrado_en IS NULL'),
+    boteByOrg: db.prepare('SELECT * FROM botes WHERE token_org_hash = ? AND borrado_en IS NULL'),
+    boteById: db.prepare('SELECT * FROM botes WHERE id = ? AND borrado_en IS NULL'),
+    participantes: db.prepare(
+      'SELECT * FROM participantes WHERE bote_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id'
+    ),
+    participante: db.prepare(
+      'SELECT * FROM participantes WHERE id = ? AND bote_id = ? AND eliminado_en IS NULL'
+    ),
+    sesion: db.prepare('SELECT * FROM sesiones WHERE token_hash = ?'),
+    audit: db.prepare(
+      'SELECT id, participante_id, accion, detalle, autor, creado_en FROM auditoria WHERE bote_id = ? ORDER BY creado_en DESC, id DESC'
+    ),
+  };
+
+  function loadOrg(req, res) {
+    const cookies = parseCookies(req);
+    const token = cookies[COOKIE];
+    if (!token) { fail(res, 401, 'sesion'); return null; }
+    const s = stmt.sesion.get(sha256(token));
+    if (!s || s.expira_en <= nowIso()) { fail(res, 401, 'sesion'); return null; }
+    const bote = stmt.boteById.get(s.bote_id);
+    if (!bote) { fail(res, 401, 'sesion'); return null; }
+    return { bote, sesion: s };
+  }
+
+  function orgPayload(bote) {
+    const rows = stmt.participantes.all(bote.id);
+    const c = counts(rows);
+    let verificado = 0, enRevision = 0, pendiente = 0;
+    for (const p of rows) {
+      const importe = p.importe_centavos ?? bote.cuota_centavos;
+      if (p.estado === 'verificado') verificado += importe;
+      else if (p.estado === 'en_revision') enRevision += importe;
+      else pendiente += bote.cuota_centavos;
+    }
+    return {
+      bote: {
+        id: bote.id,
+        titulo: bote.titulo,
+        descripcion: bote.descripcion,
+        cuota_centavos: bote.cuota_centavos,
+        plazo: bote.plazo,
+        bizum: bote.bizum,
+        enlace_pago: bote.enlace_pago,
+        creado_en: bote.creado_en,
+        token_grupo: bote.token_grupo,
+        es_demo: !!bote.es_demo,
+      },
+      counts: c,
+      dinero: {
+        verificado_centavos: verificado,
+        en_revision_centavos: enRevision,
+        pendiente_centavos: pendiente,
+        total_centavos: verificado + enRevision + pendiente,
+        objetivo_centavos: rows.length * bote.cuota_centavos,
+      },
+      participantes: rows.map((p) => ({
+        ...publicParticipante(p),
+        nota_privada: p.nota_publica ? null : p.nota,
+        nota_es_publica: !!p.nota_publica,
+        importe_centavos: p.importe_centavos,
+        creado_en: p.creado_en,
+      })),
+      auditoria: stmt.audit.all(bote.id),
+    };
+  }
+
+  function validPin(v) {
+    return typeof v === 'string' && /^\d{4,8}$/.test(v);
+  }
+
+  function normalizeBoteInput(body, { requireAll }) {
+    const out = {};
+    const errores = [];
+    if (requireAll || body.titulo !== undefined) {
+      const t = str(body.titulo, 80);
+      if (!t) errores.push('titulo'); else out.titulo = t;
+    }
+    if (requireAll || body.descripcion !== undefined) {
+      const d = optStr(body.descripcion ?? '', 500);
+      if (d === null) errores.push('descripcion'); else out.descripcion = d;
+    }
+    if (requireAll || body.cuota_centavos !== undefined) {
+      const c = Number(body.cuota_centavos);
+      if (!Number.isInteger(c) || c < 100 || c > 10_000_000) errores.push('cuota_centavos'); else out.cuota_centavos = c;
+    }
+    if (requireAll || body.plazo !== undefined) {
+      if (!validPlazo(body.plazo)) errores.push('plazo'); else out.plazo = new Date(body.plazo).toISOString();
+    }
+    if (requireAll || body.bizum !== undefined) {
+      const b = optStr(body.bizum ?? '', 30);
+      if (b === null || !/^[0-9 +.-]*$/.test(b)) errores.push('bizum'); else out.bizum = b;
+    }
+    if (requireAll || body.enlace_pago !== undefined) {
+      const e = optStr(body.enlace_pago ?? '', 500);
+      if (e === null || !validEnlace(e)) errores.push('enlace_pago'); else out.enlace_pago = e;
+    }
+    if (requireAll || body.pin !== undefined) {
+      if (!validPin(body.pin)) errores.push('pin'); else out.pin = body.pin;
+    }
+    return { out, errores };
+  }
+
+  function createBote(input, { demo = false } = {}) {
+    const id = newToken();
+    const tokenGrupo = newToken();
+    const tokenOrg = newToken();
+    const { hash, salt } = hashPin(input.pin);
+    db.prepare(
+      `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago,
+        token_grupo, token_grupo_hash, token_org_hash, pin_hash, pin_salt, creado_en)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      id, input.titulo, input.descripcion, input.cuota_centavos, input.plazo,
+      input.bizum, input.enlace_pago, tokenGrupo, sha256(tokenGrupo), sha256(tokenOrg), hash, salt, nowIso()
+    );
+    addAudit(db, id, null, 'bote_creado', demo ? 'Bote de demostración' : 'Bote creado', 'organizador');
+    return { id, tokenGrupo, tokenOrg, bote: stmt.boteById.get(id) };
+  }
+
+  function addParticipantes(boteId, nombres) {
+    const existing = new Set(stmt.participantes.all(boteId).map((p) => normNombre(p.nombre)));
+    const added = [];
+    const skipped = [];
+    for (const raw of nombres) {
+      const nombre = str(raw, 60);
+      if (!nombre) continue;
+      const key = normNombre(nombre);
+      if (existing.has(key)) { skipped.push(nombre); continue; }
+      existing.add(key);
+      const id = newToken();
+      db.prepare(
+        'INSERT INTO participantes (id, bote_id, nombre, estado, creado_en) VALUES (?,?,?,?,?)'
+      ).run(id, boteId, nombre, 'pendiente', nowIso());
+      addAudit(db, boteId, id, 'participante_anadido', `Alta de ${nombre}`, 'organizador');
+      added.push(stmt.participante.get(id, boteId));
+    }
+    return { added, skipped };
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    const pathname = url.pathname;
+    const method = req.method || 'GET';
+
+    if (pathname === '/api/salud' && method === 'GET') {
+      return send(res, 200, { ok: true, servicio: 'boteclaro' });
+    }
+
+    if (pathname === '/api/demo' && method === 'GET') {
+      const d = db.prepare('SELECT token_grupo, titulo FROM botes WHERE es_demo = 1 AND borrado_en IS NULL LIMIT 1').get();
+      if (!d || !d.token_grupo) return fail(res, 404, 'no_encontrado');
+      return send(res, 200, { token_grupo: d.token_grupo, titulo: d.titulo });
+    }
+
+    // ---- Crear bote ----
+    if (pathname === '/api/botes' && method === 'POST') {
+      const body = await readBody(req);
+      const { out, errores } = normalizeBoteInput(body, { requireAll: true });
+      if (errores.length) return fail(res, 400, 'validacion', { campos: errores });
+      if (Date.parse(out.plazo) <= Date.now()) return fail(res, 400, 'validacion', { campos: ['plazo'] });
+      const b = createBote(out);
+      let participantes = [];
+      if (Array.isArray(body.participantes)) {
+        participantes = body.participantes.slice(0, 200);
+        addParticipantes(b.id, participantes);
+      }
+      return send(res, 201, {
+        token_grupo: b.tokenGrupo,
+        token_organizador: b.tokenOrg,
+      });
+    }
+
+    // ---- Vista pública ----
+    let m = pathname.match(/^\/api\/bote\/([A-Za-z0-9_-]{10,64})$/);
+    if (m && method === 'GET') {
+      const bote = stmt.boteByGrupo.get(sha256(m[1]));
+      if (!bote) return fail(res, 404, 'no_encontrado');
+      const rows = stmt.participantes.all(bote.id);
+      return send(res, 200, {
+        titulo: bote.titulo,
+        descripcion: bote.descripcion,
+        cuota_centavos: bote.cuota_centavos,
+        plazo: bote.plazo,
+        bizum: bote.bizum,
+        enlace_pago: bote.enlace_pago,
+        counts: counts(rows),
+        participantes: rows.map(publicParticipante),
+        ahora: nowIso(),
+      });
+    }
+
+    // ---- Aviso de pago (participante) ----
+    m = pathname.match(/^\/api\/bote\/([A-Za-z0-9_-]{10,64})\/avisos$/);
+    if (m && method === 'POST') {
+      const bote = stmt.boteByGrupo.get(sha256(m[1]));
+      if (!bote) return fail(res, 404, 'no_encontrado');
+      const body = await readBody(req);
+      const pid = str(body.participante_id, 64);
+      const metodo = ['bizum', 'efectivo', 'transferencia', 'otro'].includes(body.metodo) ? body.metodo : null;
+      if (!pid || !metodo) return fail(res, 400, 'validacion');
+      const nota = body.nota === undefined || body.nota === null ? null : optStr(body.nota, 300);
+      if (body.nota !== undefined && body.nota !== null && nota === null) return fail(res, 400, 'validacion');
+      const notaPublica = body.nota_publica ? 1 : 0;
+
+      const p = stmt.participante.get(pid, bote.id);
+      if (!p) return fail(res, 404, 'no_encontrado');
+      if (p.estado !== 'pendiente') {
+        return fail(res, 409, 'ya_avisado', {
+          mensaje: 'Otra persona ya avisó de este pago. El organizador lo está revisando.',
+        });
+      }
+      const ts = nowIso();
+      const fuera = ts > bote.plazo ? 1 : 0;
+      const r = db.prepare(
+        `UPDATE participantes SET estado='en_revision', metodo=?, nota=?, nota_publica=?, aviso_en=?,
+           importe_centavos=?, aviso_fuera_plazo=?, editado_por_organizador=0
+         WHERE id=? AND bote_id=? AND estado='pendiente' AND eliminado_en IS NULL`
+      ).run(metodo, nota, notaPublica, ts, bote.cuota_centavos, fuera, pid, bote.id);
+      if (r.changes !== 1) {
+        return fail(res, 409, 'ya_avisado', {
+          mensaje: 'Otra persona ya avisó de este pago. El organizador lo está revisando.',
+        });
+      }
+      addAudit(db, bote.id, pid, 'aviso_pago', `${p.nombre} avisa: ${metodo}${fuera ? ' (fuera de plazo)' : ''}`, 'participante', ts);
+      return send(res, 200, { ok: true, estado: 'en_revision', aviso_en: ts });
+    }
+
+    // ---- Login organizador ----
+    if (pathname === '/api/org/sesion' && method === 'POST') {
+      const body = await readBody(req);
+      const tok = typeof body.token === 'string' ? body.token : '';
+      const bote = tok.length >= 10 ? stmt.boteByOrg.get(sha256(tok)) : null;
+      if (!bote) return fail(res, 401, 'credenciales');
+      const ts = nowIso();
+      if (bote.pin_bloqueado_hasta && bote.pin_bloqueado_hasta > ts) {
+        const restante = Math.ceil((Date.parse(bote.pin_bloqueado_hasta) - Date.parse(ts)) / 60000);
+        return fail(res, 429, 'bloqueado', { minutos: restante });
+      }
+      if (!validPin(body.pin)) {
+        // Cuenta como intento fallido para no permitir enumerar formatos.
+      }
+      const ok = validPin(body.pin) && verifyPin(body.pin, bote.pin_hash, bote.pin_salt);
+      if (!ok) {
+        let intentos = bote.pin_intentos + 1;
+        let bloqueado = null;
+        if (intentos >= PIN_MAX_INTENTOS) {
+          intentos = PIN_MAX_INTENTOS;
+          bloqueado = new Date(Date.now() + PIN_BLOQUEO_MS).toISOString();
+        }
+        db.prepare('UPDATE botes SET pin_intentos=?, pin_bloqueado_hasta=? WHERE id=?').run(intentos, bloqueado, bote.id);
+        return fail(res, 401, 'credenciales', bloqueado ? { minutos: PIN_BLOQUEO_MS / 60000 } : { intentos_restantes: PIN_MAX_INTENTOS - intentos });
+      }
+      db.prepare('UPDATE botes SET pin_intentos=0, pin_bloqueado_hasta=NULL WHERE id=?').run(bote.id);
+      const token = newToken() + newToken();
+      const expira = new Date(Date.now() + SESION_MS).toISOString();
+      db.prepare('INSERT INTO sesiones (token_hash, bote_id, expira_en, creado_en) VALUES (?,?,?,?)')
+        .run(sha256(token), bote.id, expira, ts);
+      db.prepare('DELETE FROM sesiones WHERE expira_en <= ?').run(ts);
+      const secure = process.env.COOKIE_SECURE === '1' ? '; Secure' : '';
+      return send(res, 200, { ok: true }, {
+        'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESION_MS / 1000}${secure}`,
+      });
+    }
+
+    if (pathname === '/api/org/salir' && method === 'POST') {
+      const c = parseCookies(req)[COOKIE];
+      if (c) db.prepare('DELETE FROM sesiones WHERE token_hash = ?').run(sha256(c));
+      return send(res, 200, { ok: true }, { 'Set-Cookie': `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` });
+    }
+
+    // ---- Endpoints de organizador (cookie de sesión) ----
+    if (pathname.startsWith('/api/org/')) {
+      const org = loadOrg(req, res);
+      if (!org) return;
+      const { bote } = org;
+
+      if (pathname === '/api/org/bote' && method === 'GET') {
+        return send(res, 200, { ...orgPayload(bote), ahora: nowIso() });
+      }
+
+      if (pathname === '/api/org/bote' && method === 'PATCH') {
+        const body = await readBody(req);
+        const { out, errores } = normalizeBoteInput(body, { requireAll: false });
+        if (errores.length) return fail(res, 400, 'validacion', { campos: errores });
+        const sets = [];
+        const vals = [];
+        const cambios = [];
+        for (const k of ['titulo', 'descripcion', 'cuota_centavos', 'plazo', 'bizum', 'enlace_pago']) {
+          if (out[k] !== undefined) {
+            sets.push(`${k} = ?`);
+            vals.push(out[k]);
+            if (String(out[k]) !== String(bote[k])) cambios.push(k);
+          }
+        }
+        if (out.pin !== undefined) {
+          const { hash, salt } = hashPin(out.pin);
+          sets.push('pin_hash = ?', 'pin_salt = ?', 'pin_intentos = 0', 'pin_bloqueado_hasta = NULL');
+          vals.push(hash, salt);
+          cambios.push('pin');
+        }
+        if (sets.length) {
+          vals.push(bote.id);
+          db.prepare(`UPDATE botes SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+          addAudit(db, bote.id, null, 'bote_editado', `Campos: ${cambios.join(', ') || 'sin cambios'}`, 'organizador');
+        }
+        return send(res, 200, orgPayload(stmt.boteById.get(bote.id)));
+      }
+
+      if (pathname === '/api/org/bote' && method === 'DELETE') {
+        const body = await readBody(req).catch(() => ({}));
+        db.prepare('DELETE FROM botes WHERE id = ?').run(bote.id);
+        return send(res, 200, { ok: true }, { 'Set-Cookie': `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` });
+      }
+
+      if (pathname === '/api/org/participantes' && method === 'POST') {
+        const body = await readBody(req);
+        let nombres = [];
+        if (Array.isArray(body.nombres)) nombres = body.nombres;
+        else if (typeof body.nombres === 'string') nombres = body.nombres.split(/\r?\n/);
+        if (typeof body.nombre === 'string') nombres.push(body.nombre);
+        nombres = nombres.slice(0, 200).map((n) => (typeof n === 'string' ? n.trim() : ''));
+        if (!nombres.some(Boolean)) return fail(res, 400, 'validacion');
+        const r = addParticipantes(bote.id, nombres);
+        return send(res, 201, { added: r.added.length, skipped: r.skipped, ...orgPayload(stmt.boteById.get(bote.id)) });
+      }
+
+      m = pathname.match(/^\/api\/org\/participantes\/([A-Za-z0-9_-]{6,64})$/);
+      if (m && method === 'PATCH') {
+        const p = stmt.participante.get(m[1], bote.id);
+        if (!p) return fail(res, 404, 'no_encontrado');
+        const body = await readBody(req);
+        const errs = [];
+        const sets = [];
+        const vals = [];
+        const cambios = [];
+
+        let nuevo = { ...p };
+        if (body.nombre !== undefined) {
+          const nombre = str(body.nombre, 60);
+          if (!nombre) errs.push('nombre'); else { nuevo.nombre = nombre; }
+        }
+        if (body.estado !== undefined) {
+          if (!['pendiente', 'en_revision', 'verificado'].includes(body.estado)) errs.push('estado');
+          else nuevo.estado = body.estado;
+        }
+        if (body.metodo !== undefined) {
+          if (body.metodo !== null && !['bizum', 'efectivo', 'transferencia', 'otro'].includes(body.metodo)) errs.push('metodo');
+          else nuevo.metodo = body.metodo;
+        }
+        if (body.aviso_en !== undefined) {
+          if (body.aviso_en === null || body.aviso_en === '') nuevo.aviso_en = null;
+          else if (!validPlazo(body.aviso_en)) errs.push('aviso_en');
+          else nuevo.aviso_en = new Date(body.aviso_en).toISOString();
+        }
+        if (body.nota !== undefined) {
+          if (body.nota === null || body.nota === '') nuevo.nota = null;
+          else {
+            const n = optStr(body.nota, 300);
+            if (n === null) errs.push('nota'); else nuevo.nota = n;
+          }
+        }
+        if (body.nota_publica !== undefined) nuevo.nota_publica = body.nota_publica ? 1 : 0;
+        if (errs.length) return fail(res, 400, 'validacion', { campos: errs });
+
+        const ts = nowIso();
+        if (nuevo.estado !== p.estado) cambios.push(`estado ${p.estado}→${nuevo.estado}`);
+        if (nuevo.nombre !== p.nombre) cambios.push('nombre');
+        if (nuevo.metodo !== p.metodo) cambios.push('metodo');
+        if (nuevo.aviso_en !== p.aviso_en) cambios.push('aviso_en');
+        if ((nuevo.nota || null) !== (p.nota || null)) cambios.push('nota');
+        if (nuevo.nota_publica !== p.nota_publica) cambios.push('visibilidad_nota');
+
+        // Reglas de estado
+        if (nuevo.estado === 'pendiente') {
+          nuevo.aviso_en = null;
+          nuevo.verificado_en = null;
+          nuevo.metodo = null;
+          nuevo.importe_centavos = null;
+          nuevo.aviso_fuera_plazo = 0;
+        } else {
+          if (nuevo.estado === 'verificado' && !p.verificado_en) nuevo.verificado_en = ts;
+          if (nuevo.estado !== 'verificado') nuevo.verificado_en = null;
+          if (!nuevo.aviso_en) nuevo.aviso_en = ts;
+          if (nuevo.importe_centavos == null) nuevo.importe_centavos = bote.cuota_centavos;
+          nuevo.aviso_fuera_plazo = nuevo.aviso_en > bote.plazo ? 1 : 0;
+        }
+        nuevo.editado_por_organizador = 1;
+        db.prepare(
+          `UPDATE participantes SET nombre=?, estado=?, metodo=?, nota=?, nota_publica=?, aviso_en=?,
+             verificado_en=?, importe_centavos=?, aviso_fuera_plazo=?, editado_por_organizador=?
+           WHERE id=? AND bote_id=?`
+        ).run(
+          nuevo.nombre, nuevo.estado, nuevo.metodo, nuevo.nota, nuevo.nota_publica ? 1 : 0,
+          nuevo.aviso_en, nuevo.verificado_en, nuevo.importe_centavos, nuevo.aviso_fuera_plazo, 1,
+          p.id, bote.id
+        );
+        addAudit(db, bote.id, p.id, 'participante_editado', `${p.nombre}: ${cambios.join(', ') || 'sin cambios'}`, 'organizador', ts);
+        return send(res, 200, orgPayload(stmt.boteById.get(bote.id)));
+      }
+
+      if (m && method === 'DELETE') {
+        const p = stmt.participante.get(m[1], bote.id);
+        if (!p) return fail(res, 404, 'no_encontrado');
+        db.prepare('UPDATE participantes SET eliminado_en=? WHERE id=? AND bote_id=?').run(nowIso(), p.id, bote.id);
+        addAudit(db, bote.id, p.id, 'participante_eliminado', `${p.nombre} eliminado`, 'organizador');
+        return send(res, 200, orgPayload(stmt.boteById.get(bote.id)));
+      }
+
+      m = pathname.match(/^\/api\/org\/participantes\/([A-Za-z0-9_-]{6,64})\/(confirmar|rechazar)$/);
+      if (m && method === 'POST') {
+        const p = stmt.participante.get(m[1], bote.id);
+        if (!p) return fail(res, 404, 'no_encontrado');
+        const ts = nowIso();
+        if (m[2] === 'confirmar') {
+          if (p.estado !== 'en_revision') return fail(res, 409, 'estado_invalido');
+          const r = db.prepare(
+            `UPDATE participantes SET estado='verificado', verificado_en=?
+             WHERE id=? AND bote_id=? AND estado='en_revision' AND eliminado_en IS NULL`
+          ).run(ts, p.id, bote.id);
+          if (r.changes !== 1) return fail(res, 409, 'estado_invalido');
+          addAudit(db, bote.id, p.id, 'pago_confirmado', `${p.nombre} verificado (${p.metodo || 'método sin indicar'})`, 'organizador', ts);
+        } else {
+          if (p.estado !== 'en_revision') return fail(res, 409, 'estado_invalido');
+          const r = db.prepare(
+            `UPDATE participantes SET estado='pendiente', metodo=NULL, aviso_en=NULL, verificado_en=NULL,
+               importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=1
+             WHERE id=? AND bote_id=? AND estado='en_revision' AND eliminado_en IS NULL`
+          ).run(p.id, bote.id);
+          if (r.changes !== 1) return fail(res, 409, 'estado_invalido');
+          addAudit(db, bote.id, p.id, 'pago_rechazado', `${p.nombre} devuelto a pendiente`, 'organizador', ts);
+        }
+        return send(res, 200, orgPayload(stmt.boteById.get(bote.id)));
+      }
+    }
+
+    // ---- Estáticos ----
+    if (method === 'GET' && !pathname.startsWith('/api/')) {
+      if (!publicDir) return fail(res, 404, 'no_encontrado');
+      let rel = decodeURIComponent(pathname);
+      if (rel === '/') rel = '/index.html';
+      const root = path.resolve(publicDir);
+      const file = path.resolve(root, '.' + path.normalize(rel));
+      if (file !== root && !file.startsWith(root + path.sep)) return fail(res, 403, 'prohibido');
+      try {
+        const data = fs.readFileSync(file);
+        res.writeHead(200, {
+          'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+          'Cache-Control': path.extname(file) === '.html' ? 'no-cache' : 'public, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+        });
+        return res.end(data);
+      } catch {
+        return fail(res, 404, 'no_encontrado');
+      }
+    }
+
+    return fail(res, 404, 'no_encontrado');
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      const status = err && err.status ? err.status : 500;
+      if (status === 500) console.error(err);
+      if (!res.headersSent) fail(res, status, status === 413 ? 'demasiado_grande' : 'error');
+      else res.end();
+    });
+  });
+  return server;
+}
+
+export function startFromEnv() {
+  const dataDir = process.env.DATA_DIR || './data';
+  const port = Number(process.env.PORT || 8090);
+  const db = openDb(path.join(dataDir, 'boteclaro.db'));
+  const publicDir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
+  const demo = seedDemo(db);
+  if (demo) {
+    console.log('Bote demo creado:');
+    console.log(`  Participantes: http://localhost:${port}${demo.urlGrupo}`);
+    console.log(`  Organizador:   http://localhost:${port}${demo.urlOrg}  (PIN 1234)`);
+    try {
+      fs.writeFileSync(
+        path.join(dataDir, 'demo-links.txt'),
+        `Participantes: http://localhost:${port}${demo.urlGrupo}\nOrganizador:   http://localhost:${port}${demo.urlOrg}\nPIN: 1234\n`
+      );
+    } catch { /* sin permisos: solo se pierde la comodidad */ }
+  }
+  const app = createApp({ db, publicDir });
+  app.listen(port, '0.0.0.0', () => console.log(`BoteClaro escuchando en http://0.0.0.0:${port}`));
+  return { app, db };
+}
+
+if (process.argv[1] && process.argv[1].endsWith('server.js')) {
+  startFromEnv();
+}

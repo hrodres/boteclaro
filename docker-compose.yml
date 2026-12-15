@@ -1,0 +1,17 @@
+name: boteclaro
+
+services:
+  boteclaro:
+    build: .
+    image: boteclaro:latest
+    container_name: boteclaro
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    environment:
+      - DATA_DIR=/data
+      - PORT=8090
+      # Sin TLS en LAN: la cookie de sesión no lleva Secure. Poner a 1 cuando haya HTTPS.
+      - COOKIE_SECURE=0
+    volumes:
+      - ./data:/data

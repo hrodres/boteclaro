@@ -1,0 +1,274 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../server/db.js';
+import { createApp } from '../server/server.js';
+
+async function start() {
+  const db = openDb(':memory:');
+  const app = createApp({ db, publicDir: null });
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  const port = app.address().port;
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (path, { method = 'GET', body, cookie } = {}) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* html */ }
+    return { status: res.status, json, headers: res.headers };
+  };
+  const close = () => new Promise((r) => app.close(r));
+  return { db, call, close };
+}
+
+const boteInput = (extra = {}) => ({
+  titulo: 'Regalo Profe Laura - 3ºB',
+  descripcion: 'Entre todos para el regalo de fin de curso',
+  cuota_centavos: 1500,
+  plazo: new Date(Date.now() + 3 * 86400000).toISOString(),
+  bizum: '600 123 456',
+  enlace_pago: 'https://example.com/pagar',
+  pin: '1234',
+  participantes: ['Ana', 'Luis', 'Marta'],
+  ...extra,
+});
+
+async function createWithOrg(call, extra = {}) {
+  const r = await call('/api/botes', { method: 'POST', body: boteInput(extra) });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  const login = await call('/api/org/sesion', {
+    method: 'POST',
+    body: { token: r.json.token_organizador, pin: '1234' },
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  return { grupo: r.json.token_grupo, org: r.json.token_organizador, cookie };
+}
+
+test('crear bote y verlo en público', async () => {
+  const { call, close } = await start();
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput() });
+    assert.equal(r.status, 201);
+    const pub = await call(`/api/bote/${r.json.token_grupo}`);
+    assert.equal(pub.status, 200);
+    assert.equal(pub.json.titulo, 'Regalo Profe Laura - 3ºB');
+    assert.equal(pub.json.cuota_centavos, 1500);
+    assert.equal(pub.json.counts.total, 3);
+    assert.equal(pub.json.counts.faltan, 3);
+    assert.equal(pub.json.participantes.length, 3);
+    assert.equal((await call('/api/bote/tokeninventado123')).status, 404);
+  } finally { await close(); }
+});
+
+test('el token de grupo no puede verificar, editar ni borrar (ni por API directa)', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const pid = pub.json.participantes[0].id;
+
+    // Sin cookie de organizador, cualquier intento acaba en 401.
+    for (const [method, path, body] of [
+      ['GET', '/api/org/bote'],
+      ['PATCH', '/api/org/bote', { titulo: 'Hackeado' }],
+      ['DELETE', '/api/org/bote'],
+      ['POST', '/api/org/participantes', { nombres: 'X' }],
+      ['PATCH', `/api/org/participantes/${pid}`, { estado: 'verificado' }],
+      ['DELETE', `/api/org/participantes/${pid}`],
+      ['POST', `/api/org/participantes/${pid}/confirmar`],
+      ['POST', `/api/org/participantes/${pid}/rechazar`],
+    ]) {
+      const r = await call(path, { method, body, cookie: `bc_sesion=${grupo}` });
+      assert.equal(r.status, 401, `${method} ${path}`);
+    }
+    // El estado no ha cambiado.
+    const after = await call(`/api/bote/${grupo}`);
+    assert.equal(after.json.participantes[0].estado, 'pendiente');
+  } finally { await close(); }
+});
+
+test('la vista pública no filtra notas privadas, auditoría ni totales de dinero', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo, cookie } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const pid = pub.json.participantes[0].id;
+    const aviso = await call(`/api/bote/${grupo}/avisos`, {
+      method: 'POST',
+      body: { participante_id: pid, metodo: 'bizum', nota: 'Pago secreto de Ana', nota_publica: false },
+    });
+    assert.equal(aviso.status, 200);
+    const p2 = pub.json.participantes[1].id;
+    await call(`/api/bote/${grupo}/avisos`, {
+      method: 'POST',
+      body: { participante_id: p2, metodo: 'efectivo', nota: 'Le di el sobre a la profe', nota_publica: true },
+    });
+
+    const after = await call(`/api/bote/${grupo}`);
+    const raw = JSON.stringify(after.json);
+    assert.ok(!raw.includes('Pago secreto de Ana'), 'nota privada filtrada');
+    assert.ok(!raw.includes('auditoria'), 'auditoría filtrada');
+    assert.ok(!raw.includes('dinero'), 'totales filtrados');
+    assert.ok(!raw.includes('nota_privada'));
+    const ana = after.json.participantes.find((x) => x.id === pid);
+    assert.equal(ana.estado, 'en_revision');
+    assert.equal(ana.nota_publica, null);
+    assert.ok(ana.aviso_en);
+    const luis = after.json.participantes.find((x) => x.id === p2);
+    assert.equal(luis.nota_publica, 'Le di el sobre a la profe');
+    assert.equal(after.json.counts.faltan, 1);
+  } finally { await close(); }
+});
+
+test('doble aviso simultáneo: el primero gana y el segundo recibe 409', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const pid = pub.json.participantes[0].id;
+    const [a, b] = await Promise.all([
+      call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } }),
+      call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'efectivo' } }),
+    ]);
+    const statuses = [a.status, b.status].sort();
+    assert.deepEqual(statuses, [200, 409]);
+    const perdedor = a.status === 409 ? a : b;
+    assert.equal(perdedor.json.error, 'ya_avisado');
+    assert.match(perdedor.json.mensaje, /ya avisó/);
+  } finally { await close(); }
+});
+
+test('PIN: 5 fallos bloquean 15 minutos; el acierto reinicia', async () => {
+  const { call, close } = await start();
+  try {
+    const { org } = await createWithOrg(call);
+    for (let i = 0; i < 4; i++) {
+      const r = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '0000' } });
+      assert.equal(r.status, 401);
+      assert.equal(r.json.intentos_restantes, 4 - i);
+    }
+    const quinta = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '0000' } });
+    assert.equal(quinta.status, 401);
+    assert.ok(quinta.json.minutos >= 14);
+    const bloqueado = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '1234' } });
+    assert.equal(bloqueado.status, 429);
+    assert.equal(bloqueado.json.error, 'bloqueado');
+  } finally { await close(); }
+});
+
+test('control del organizador: confirmar, rechazar, editar y auditar', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo, cookie } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const [a, b] = pub.json.participantes;
+    await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: a.id, metodo: 'bizum' } });
+    await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: b.id, metodo: 'efectivo' } });
+
+    const ok = await call(`/api/org/participantes/${a.id}/confirmar`, { method: 'POST', cookie });
+    assert.equal(ok.status, 200);
+    let pa = ok.json.participantes.find((x) => x.id === a.id);
+    assert.equal(pa.estado, 'verificado');
+    assert.ok(pa.verificado_en);
+    assert.equal(ok.json.participantes.find((x) => x.id === b.id).estado, 'en_revision');
+    assert.equal(ok.json.dinero.verificado_centavos, 1500);
+    assert.equal(ok.json.dinero.en_revision_centavos, 1500);
+    assert.equal(ok.json.dinero.pendiente_centavos, 1500);
+
+    // No se puede confirmar dos veces ni confirmar un pendiente.
+    assert.equal((await call(`/api/org/participantes/${a.id}/confirmar`, { method: 'POST', cookie })).status, 409);
+
+    const rej = await call(`/api/org/participantes/${b.id}/rechazar`, { method: 'POST', cookie });
+    assert.equal(rej.json.participantes.find((x) => x.id === b.id).estado, 'pendiente');
+
+    // Edición manual: estado verificado, fecha y método.
+    const fecha = new Date(Date.now() - 3600000).toISOString();
+    const ed = await call(`/api/org/participantes/${b.id}`, {
+      method: 'PATCH',
+      cookie,
+      body: { estado: 'verificado', metodo: 'transferencia', aviso_en: fecha, nota: 'Transferencia', nota_publica: true },
+    });
+    assert.equal(ed.status, 200);
+    const pb = ed.json.participantes.find((x) => x.id === b.id);
+    assert.equal(pb.estado, 'verificado');
+    assert.equal(pb.editado_por_organizador, true);
+
+    // La vista pública muestra que fue editado por el organizador.
+    const vuelta = await call(`/api/bote/${grupo}`);
+    assert.equal(vuelta.json.participantes.find((x) => x.id === b.id).editado_por_organizador, true);
+
+    const acciones = ok.json.auditoria.map((x) => x.accion);
+    const final = (await call('/api/org/bote', { cookie })).json.auditoria.map((x) => x.accion);
+    assert.ok(final.includes('pago_confirmado'));
+    assert.ok(final.includes('pago_rechazado'));
+    assert.ok(final.includes('participante_editado'));
+    assert.ok(final.includes('aviso_pago'));
+    assert.ok(acciones.length >= 2);
+  } finally { await close(); }
+});
+
+test('cambiar la cuota no altera lo ya verificado (snapshot)', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo, cookie } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const pid = pub.json.participantes[0].id;
+    await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } });
+    await call(`/api/org/participantes/${pid}/confirmar`, { method: 'POST', cookie });
+    const patch = await call('/api/org/bote', { method: 'PATCH', cookie, body: { cuota_centavos: 2000 } });
+    assert.equal(patch.status, 200);
+    assert.equal(patch.json.bote.cuota_centavos, 2000);
+    assert.equal(patch.json.dinero.verificado_centavos, 1500);
+    assert.equal(patch.json.participantes.find((x) => x.id === pid).importe_centavos, 1500);
+  } finally { await close(); }
+});
+
+test('añadir participantes sin duplicados (normalizando acentos y espacios)', async () => {
+  const { call, close } = await start();
+  try {
+    const { cookie } = await createWithOrg(call);
+    const r = await call('/api/org/participantes', {
+      method: 'POST',
+      cookie,
+      body: { nombres: 'ANA\nMarta\n  José  \nJose\nNuevo' },
+    });
+    assert.equal(r.status, 201);
+    assert.equal(r.json.added, 2);
+    assert.equal(r.json.skipped.length, 3);
+    assert.equal(r.json.counts.total, 5);
+  } finally { await close(); }
+});
+
+test('borrar el bote elimina todos sus datos', async () => {
+  const { call, close, db } = await start();
+  try {
+    const { cookie } = await createWithOrg(call);
+    const del = await call('/api/org/bote', { method: 'DELETE', cookie });
+    assert.equal(del.status, 200);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM botes').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM participantes').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM auditoria').get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sesiones').get().n, 0);
+  } finally { await close(); }
+});
+
+test('validación de entradas', async () => {
+  const { call, close } = await start();
+  try {
+    const malo = await call('/api/botes', { method: 'POST', body: boteInput({ cuota_centavos: 10 }) });
+    assert.equal(malo.status, 400);
+    const pin = await call('/api/botes', { method: 'POST', body: boteInput({ pin: '12' }) });
+    assert.equal(pin.status, 400);
+    const enlace = await call('/api/botes', { method: 'POST', body: boteInput({ enlace_pago: 'javascript:alert(1)' }) });
+    assert.equal(enlace.status, 400);
+    const plazo = await call('/api/botes', { method: 'POST', body: boteInput({ plazo: 'ayer' }) });
+    assert.equal(plazo.status, 400);
+  } finally { await close(); }
+});

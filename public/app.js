@@ -1,0 +1,1468 @@
+// BoteClaro — frontend sin framework. Todo el texto dinámico se pinta con textContent.
+
+// ------------------------------------------------------------------ estado
+const S = {
+  view: 'home',
+  tokenGrupo: null,
+  orgToken: null,
+  pub: null,
+  org: null,
+  offset: 0,
+  cargando: false,
+  networkError: false,
+  filtro: 'todos',
+  busqueda: '',
+  agrupar: false,
+  modalAbierto: false,
+  ultimaSync: 0,
+  reloj: null,
+  polling: null,
+  creado: null,
+  create: null,
+  orgExpirada: false,
+};
+
+const ICONS = {
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 13v1M13 20h1M18 17h3v4h-3z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
+  phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4M12 2v13"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+  wallet: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/><path d="M21 12h-6a2 2 0 0 0 0 4h6v-4Z"/>',
+};
+
+const ESTADOS = {
+  pendiente: { label: 'Pendiente', chip: 'bg-stone-100 text-stone-700 ring-stone-200', dot: 'bg-stone-400' },
+  en_revision: { label: 'En revisión', chip: 'bg-amber-50 text-amber-800 ring-amber-300', dot: 'bg-amber-500' },
+  verificado: { label: 'Verificado', chip: 'bg-emerald-50 text-emerald-800 ring-emerald-300', dot: 'bg-emerald-500' },
+};
+
+const METODOS = { bizum: 'Bizum', efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
+
+// ------------------------------------------------------------------ utilidades DOM
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === 'value') n.value = v;
+      else if (k === 'checked' || k === 'disabled' || k === 'selected') n[k] = !!v;
+      else n.setAttribute(k, v === true ? '' : String(v));
+    }
+  }
+  append(n, kids);
+  return n;
+}
+
+function append(n, kids) {
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+}
+
+function icon(name, cls = 'h-4 w-4') {
+  const span = document.createElement('span');
+  span.className = 'inline-flex shrink-0 ' + cls;
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-full w-full">${ICONS[name] || ''}</svg>`;
+  return span;
+}
+
+// ------------------------------------------------------------------ formato
+const EUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const money = (c) => EUR.format((Number(c) || 0) / 100);
+
+function fechaCorta(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function fechaLarga(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function toLocalInput(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function iniciales(nombre) {
+  return String(nombre).trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('');
+}
+
+function norm(s) {
+  return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function restante(plazoIso) {
+  return Date.parse(plazoIso) - (Date.now() + S.offset);
+}
+
+function textoRestante(plazoIso) {
+  const ms = restante(plazoIso);
+  if (ms <= 0) return 'plazo vencido';
+  const d = Math.floor(ms / 86400000);
+  const h = Math.floor(ms / 3600000) % 24;
+  const m = Math.floor(ms / 60000) % 60;
+  if (d > 0) return `${d} d ${h} h`;
+  if (h > 0) return `${h} h ${m} min`;
+  return `${Math.max(1, m)} min`;
+}
+
+// ------------------------------------------------------------------ red
+async function api(path, { method = 'GET', body } = {}) {
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let json = null;
+  try { json = await res.json(); } catch { /* respuesta no JSON */ }
+  return { status: res.status, ok: res.ok, json };
+}
+
+function mensajeError(r, fallback = 'Algo no ha ido bien. Inténtalo de nuevo.') {
+  if (!r) return 'Sin conexión con el servidor. Comprueba tu red e inténtalo otra vez.';
+  const j = r.json || {};
+  if (r.status === 0) return 'Sin conexión con el servidor.';
+  if (j.error === 'validacion') return 'Revisa los campos marcados.';
+  if (j.error === 'bloqueado') return `Demasiados intentos fallidos. Vuelve a probar en ${j.minutos} minutos.`;
+  if (j.error === 'ya_avisado') return j.mensaje || 'Otra persona ya avisó de este pago.';
+  if (j.error === 'sesion') return 'La sesión ha caducado. Vuelve a abrir tu enlace de organizador.';
+  if (j.error === 'estado_invalido') return 'Ese participante ya no está en revisión. Actualiza la lista.';
+  if (r.status === 429) return 'Demasiados intentos. Espera un poco.';
+  return fallback;
+}
+
+// ------------------------------------------------------------------ toasts y modales
+function toast(msg, tipo = 'ok') {
+  const box = document.getElementById('toasts');
+  if (!box) return;
+  const t = el('div', {
+    class: 'pointer-events-auto max-w-[92vw] rounded-full px-4 py-2 text-center text-sm font-medium shadow-lg ' +
+      (tipo === 'error' ? 'bg-red-700 text-white' : 'bg-stone-900 text-white'),
+    role: 'status',
+  }, msg);
+  box.append(t);
+  setTimeout(() => t.remove(), 3800);
+}
+
+async function copiar(texto, msg = 'Copiado al portapapeles') {
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(texto); ok = true; }
+  } catch { /* probamos el método clásico */ }
+  if (!ok) {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+  }
+  toast(ok ? msg : 'No se pudo copiar. Selecciona el texto y cópialo a mano.', ok ? 'ok' : 'error');
+  return ok;
+}
+
+let ultimoFoco = null;
+
+function abrirModal(build) {
+  cerrarModal(true);
+  ultimoFoco = document.activeElement;
+  S.modalAbierto = true;
+  const root = document.getElementById('modales');
+  const panel = el('div', {
+    class: 'relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl ring-1 ring-stone-900/5 sm:max-w-md sm:rounded-3xl',
+    role: 'dialog', 'aria-modal': 'true',
+  });
+  const backdrop = el('div', {
+    class: 'fixed inset-0 z-50 flex items-end justify-center bg-stone-950/45 sm:items-center sm:p-4',
+    onclick: (e) => { if (e.target === backdrop) cerrarModal(); },
+    onkeydown: trapTab,
+  }, panel);
+  root.replaceChildren(backdrop);
+  build(panel);
+  document.body.classList.add('overflow-hidden');
+  const focusable = panel.querySelector('input:not([type=checkbox]):not([type=radio]), select, textarea, button');
+  if (focusable) setTimeout(() => focusable.focus(), 30);
+}
+
+function trapTab(e) {
+  if (e.key !== 'Tab') return;
+  const panel = e.currentTarget;
+  const items = [...panel.querySelectorAll('button, [href], input, select, textarea')].filter((x) => !x.disabled && x.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+
+function cerrarModal(silencioso = false) {
+  if (!S.modalAbierto && !document.getElementById('modales')?.firstChild) return;
+  const root = document.getElementById('modales');
+  if (root) root.replaceChildren();
+  document.body.classList.remove('overflow-hidden');
+  S.modalAbierto = false;
+  if (!silencioso) {
+    render();
+    if (ultimoFoco && document.contains(ultimoFoco)) { try { ultimoFoco.focus(); } catch { /* nada */ } }
+  }
+  ultimoFoco = null;
+}
+
+function modalHeader(panel, titulo, subtitulo) {
+  panel.append(el('div', { class: 'mb-4 flex items-start justify-between gap-3' },
+    el('div', null,
+      el('h2', { class: 'text-lg font-bold tracking-tight' }, titulo),
+      subtitulo ? el('p', { class: 'mt-0.5 text-sm text-stone-500' }, subtitulo) : null,
+    ),
+    el('button', {
+      type: 'button', class: 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100', 'aria-label': 'Cerrar',
+      onclick: () => cerrarModal(),
+    }, icon('x', 'h-5 w-5')),
+  ));
+}
+
+function campo(label, control, hint) {
+  return el('label', { class: 'block' },
+    el('span', { class: 'mb-1 block text-sm font-medium text-stone-700' }, label),
+    control,
+    hint ? el('span', { class: 'mt-1 block text-xs text-stone-500' }, hint) : null,
+  );
+}
+
+const INPUT = 'w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base text-stone-900 outline-none placeholder:text-stone-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 min-h-11';
+const BTN_PRIMARY = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-60';
+const BTN_SECONDARY = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 disabled:opacity-60';
+const BTN_GHOST = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-stone-600 hover:bg-stone-100 disabled:opacity-60';
+
+// ------------------------------------------------------------------ reloj y polling
+function pintarReloj() {
+  const plazo = S.pub?.plazo || S.org?.bote?.plazo;
+  const root = document.getElementById('countdown');
+  if (!plazo || !root) return;
+  const ms = restante(plazo);
+  const vencido = ms <= 0;
+  const naranja = !vencido && ms < 86400000;
+  const d = vencido ? 0 : Math.floor(ms / 86400000);
+  const h = vencido ? 0 : Math.floor(ms / 3600000) % 24;
+  const m = vencido ? 0 : Math.floor(ms / 60000) % 60;
+  root.querySelector('[data-cd="d"]').textContent = String(d);
+  root.querySelector('[data-cd="h"]').textContent = String(h);
+  root.querySelector('[data-cd="m"]').textContent = String(m);
+  const tono = vencido ? 'bg-red-50 text-red-700 ring-red-300' : naranja ? 'bg-orange-50 text-orange-700 ring-orange-300' : 'bg-stone-50 text-stone-900 ring-stone-200';
+  for (const box of root.querySelectorAll('.cd-box')) box.className = 'cd-box rounded-2xl px-2 py-3 text-center ring-1 ' + tono;
+  const nota = document.getElementById('cd-nota');
+  if (nota) {
+    nota.textContent = vencido ? `El plazo terminó el ${fechaLarga(plazo)}` : naranja ? 'Queda menos de un día' : `Plazo: ${fechaLarga(plazo)}`;
+    nota.className = 'mt-2 text-center text-xs ' + (vencido ? 'font-medium text-red-700' : naranja ? 'font-medium text-orange-700' : 'text-stone-500');
+  }
+}
+
+function construirCountdown() {
+  const caja = (label, key) => el('div', { class: 'cd-box rounded-2xl px-2 py-3 text-center ring-1 bg-stone-50 text-stone-900 ring-stone-200' },
+    el('div', { class: 'text-2xl font-bold tabular-nums', 'data-cd': key }, '0'),
+    el('div', { class: 'text-[11px] font-medium uppercase tracking-wide opacity-80' }, label),
+  );
+  return el('div', null,
+    el('div', { id: 'countdown', class: 'grid grid-cols-3 gap-2' },
+      caja('Días', 'd'), caja('Horas', 'h'), caja('Minutos', 'm')),
+    el('p', { id: 'cd-nota', class: 'mt-2 text-center text-xs text-stone-500' }, ''),
+  );
+}
+
+function iniciarReloj() {
+  if (S.reloj) clearInterval(S.reloj);
+  pintarReloj();
+  S.reloj = setInterval(pintarReloj, 1000);
+}
+
+function pararReloj() {
+  if (S.reloj) { clearInterval(S.reloj); S.reloj = null; }
+}
+
+function iniciarPolling() {
+  if (S.polling) clearInterval(S.polling);
+  S.polling = setInterval(() => {
+    if (document.hidden) return;
+    if (S.view === 'public' || S.view === 'org') refrescar(true);
+  }, 30000);
+}
+
+function pararPolling() {
+  if (S.polling) { clearInterval(S.polling); S.polling = null; }
+}
+
+async function refrescar(auto = true) {
+  if (S.view === 'public') return cargarPublico();
+  if (S.view === 'org') return cargarOrg();
+}
+
+// ------------------------------------------------------------------ carga de datos
+async function cargarPublico() {
+  if (!S.tokenGrupo) return;
+  try {
+    const r = await api('/api/bote/' + encodeURIComponent(S.tokenGrupo));
+    if (r.status === 404) { S.pub = null; S.networkError = false; S.cargando = false; S.view = 'noencontrado'; if (!S.modalAbierto) render(); return; }
+    if (!r.ok) { S.networkError = true; S.cargando = false; if (!S.modalAbierto) render(); return; }
+    S.pub = r.json;
+    S.offset = Date.parse(r.json.ahora) - Date.now();
+    S.ultimaSync = Date.now();
+    S.networkError = false;
+    S.cargando = false;
+    if (!S.modalAbierto) render();
+  } catch {
+    S.networkError = true;
+    S.cargando = false;
+    if (!S.modalAbierto) render();
+  }
+}
+
+async function cargarOrg() {
+  try {
+    const r = await api('/api/org/bote');
+    if (r.status === 401) {
+      S.org = null;
+      S.ultimaSync = Date.now();
+      if (S.orgToken) { S.view = 'pin'; }
+      else { S.orgExpirada = true; S.view = 'org'; }
+      if (!S.modalAbierto) render();
+      return;
+    }
+    if (!r.ok) { S.networkError = true; S.cargando = false; if (!S.modalAbierto) render(); return; }
+    S.org = r.json;
+    S.offset = Date.parse(r.json.ahora) - Date.now();
+    S.ultimaSync = Date.now();
+    S.networkError = false;
+    S.cargando = false;
+    if (!S.modalAbierto) render();
+  } catch {
+    S.networkError = true;
+    S.cargando = false;
+    if (!S.modalAbierto) render();
+  }
+}
+
+// ------------------------------------------------------------------ navegación
+function irA(view) {
+  S.view = view;
+  S.cargando = false;
+  if (view !== 'public' && view !== 'org') { pararReloj(); pararPolling(); }
+  render();
+}
+
+function irInicio() {
+  S.view = 'home';
+  S.pub = null;
+  S.tokenGrupo = null;
+  S.creado = null;
+  history.replaceState({}, '', '/');
+  pararReloj(); pararPolling();
+  render();
+}
+
+function abrirPublico(token, { push = false } = {}) {
+  S.tokenGrupo = token;
+  S.view = 'public';
+  S.pub = null;
+  S.cargando = true;
+  S.filtro = 'todos';
+  S.busqueda = '';
+  S.agrupar = false;
+  if (push) history.replaceState({}, '', '/?b=' + encodeURIComponent(token));
+  render();
+  cargarPublico().then(() => {
+    if (S.view === 'public') { iniciarReloj(); iniciarPolling(); }
+  });
+}
+
+// ------------------------------------------------------------------ render raíz
+function render() {
+  const app = document.getElementById('app');
+  if (!app) return;
+  document.getElementById('offline')?.classList.toggle('hidden', !(S.networkError || !navigator.onLine));
+  app.replaceChildren();
+  window.scrollTo(0, 0);
+  switch (S.view) {
+    case 'home': renderHome(app); break;
+    case 'create': renderCreate(app); break;
+    case 'public': renderPublic(app); break;
+    case 'pin': renderPin(app); break;
+    case 'org': renderOrg(app); break;
+    case 'created': renderCreated(app); break;
+    default: renderNoEncontrado(app);
+  }
+}
+
+function cabecera(accion) {
+  return el('header', { class: 'sticky top-0 z-30 border-b border-stone-200/70 bg-stone-50/90 backdrop-blur' },
+    el('div', { class: 'mx-auto flex max-w-md items-center justify-between gap-2 px-4 py-2.5' },
+      el('button', { type: 'button', class: 'flex min-h-11 items-center gap-2 rounded-xl pr-2 text-[15px] font-bold tracking-tight text-stone-900', onclick: irInicio },
+        el('span', { class: 'flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white', 'aria-hidden': 'true' },
+          el('span', { class: 'text-sm font-black' }, 'B')),
+        'BoteClaro',
+      ),
+      accion || null,
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ portada
+function renderHome(app) {
+  app.append(
+    cabecera(),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-6' },
+      el('section', { class: 'rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200/70' },
+        el('p', { class: 'text-xs font-semibold uppercase tracking-wider text-emerald-700' }, 'Botes compartidos sin líos'),
+        el('h1', { class: 'mt-2 text-3xl font-extrabold leading-tight tracking-tight' }, 'Saber quién ha pagado,', el('br'), 'sin copiar y pegar listas.'),
+        el('p', { class: 'mt-3 text-[15px] leading-relaxed text-stone-600' }, 'Para regalos del cole, cenas de amigos o cualquier bote del grupo de WhatsApp. Tú creas el bote; cada persona marca su pago y tú confirmas lo que ves en el banco.'),
+        el('div', { class: 'mt-5 flex flex-col gap-2' },
+          el('button', { type: 'button', class: BTN_PRIMARY + ' w-full text-base', onclick: () => { S.create = nuevoCrear(); irA('create'); } }, icon('plus', 'h-5 w-5'), 'Crear un bote'),
+          el('button', { type: 'button', id: 'btn-demo', class: BTN_SECONDARY + ' w-full', onclick: abrirDemo }, icon('eye', 'h-4 w-4'), 'Ver el bote de ejemplo'),
+        ),
+        el('p', { id: 'demo-aviso', class: 'mt-2 hidden text-center text-xs text-stone-500' }, 'El bote de ejemplo solo está disponible en la instalación con datos de demostración.'),
+      ),
+      el('section', { class: 'grid grid-cols-1 gap-2 text-sm text-stone-600' },
+        rasgo('Sin registro', 'Los participantes entran con un enlace. No hay cuentas ni contraseñas.'),
+        rasgo('Doble validación', 'Cada persona avisa de su pago; solo el organizador lo da por bueno.'),
+        rasgo('Pensado para el móvil', 'Se entiende en cinco segundos y se usa desde WhatsApp.'),
+      ),
+      el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'BoteClaro no mueve dinero: solo registra y verifica pagos hechos por fuera.'),
+    ),
+  );
+}
+
+function rasgo(t, d) {
+  return el('div', { class: 'flex gap-3 rounded-2xl bg-white/70 p-3 ring-1 ring-stone-200/60' },
+    el('span', { class: 'mt-0.5 text-emerald-600' }, icon('check', 'h-4 w-4')),
+    el('div', null, el('div', { class: 'font-semibold text-stone-900' }, t), el('div', { class: 'text-xs leading-relaxed' }, d)),
+  );
+}
+
+async function abrirDemo() {
+  try {
+    const r = await api('/api/demo');
+    if (r.ok && r.json.token_grupo) { abrirPublico(r.json.token_grupo, { push: true }); return; }
+  } catch { /* cae al aviso */ }
+  document.getElementById('demo-aviso')?.classList.remove('hidden');
+}
+
+// ------------------------------------------------------------------ asistente de creación
+function nuevoCrear() {
+  const base = new Date(Date.now() + 3 * 86400000);
+  base.setHours(20, 0, 0, 0);
+  return {
+    step: 1, error: null,
+    datos: { titulo: '', descripcion: '', cuota: '15', plazo: toLocalInput(base.toISOString()), bizum: '', enlace_pago: '', participantes: '', pin: '', pin2: '' },
+  };
+}
+
+function renderCreate(app) {
+  const c = S.create || (S.create = nuevoCrear());
+  const d = c.datos;
+  const pasos = ['El bote', 'Plazo y pago', 'Personas y PIN'];
+
+  const contenido = el('div', { class: 'space-y-4' });
+
+  if (c.step === 1) {
+    contenido.append(
+      campo('Título', el('input', { class: INPUT, id: 'f-titulo', maxlength: 80, placeholder: 'Regalo Profe Laura - 3ºB', value: d.titulo, autocomplete: 'off' }), 'Lo que verá todo el mundo.'),
+      campo('Descripción breve (opcional)', el('textarea', { class: INPUT + ' min-h-[88px]', id: 'f-desc', maxlength: 500, placeholder: 'Para qué es el bote, quién lo organiza…', value: d.descripcion })),
+      campo('Cuota por persona (€)', el('input', { class: INPUT, id: 'f-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: d.cuota }), 'Cada participante sabrá exactamente cuánto le toca.'),
+    );
+  } else if (c.step === 2) {
+    contenido.append(
+      campo('Fecha y hora límite', el('input', { class: INPUT, id: 'f-plazo', type: 'datetime-local', value: d.plazo }), 'Se muestra en la hora local de cada móvil.'),
+      campo('Teléfono para Bizum (opcional)', el('input', { class: INPUT, id: 'f-bizum', inputmode: 'tel', maxlength: 30, placeholder: '600 123 456', value: d.bizum })),
+      campo('Enlace de pago alternativo (opcional)', el('input', { class: INPUT, id: 'f-enlace', type: 'url', inputmode: 'url', maxlength: 500, placeholder: 'https://…', value: d.enlace_pago }), 'Si lo pones, el QR abrirá este enlace.'),
+    );
+  } else {
+    contenido.append(
+      campo('Participantes (uno por línea)', el('textarea', { class: INPUT + ' min-h-[120px]', id: 'f-participantes', placeholder: 'Ana Ruiz\nLuis Gómez\nMarta Serrano', value: d.participantes }), 'Puedes añadir más luego desde el centro de control.'),
+      campo('PIN de organizador (4 a 8 cifras)', el('input', { class: INPUT, id: 'f-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: '••••', value: d.pin }), 'Lo pediremos para entrar en el centro de control. No lo compartas.'),
+      campo('Repite el PIN', el('input', { class: INPUT, id: 'f-pin2', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: '••••', value: d.pin2 })),
+    );
+  }
+
+  if (c.error) {
+    contenido.append(el('p', { class: 'rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' }, c.error));
+  }
+
+  const pie = el('div', { class: 'flex items-center justify-between gap-2 pt-1' },
+    c.step > 1
+      ? el('button', { type: 'button', class: BTN_SECONDARY, onclick: () => { leerPaso(c); c.step--; c.error = null; render(); } }, icon('left', 'h-4 w-4'), 'Atrás')
+      : el('button', { type: 'button', class: BTN_GHOST, onclick: irInicio }, 'Cancelar'),
+    c.step < 3
+      ? el('button', { type: 'button', class: BTN_PRIMARY + ' flex-1', onclick: () => { if (leerPaso(c, true)) { c.step++; c.error = null; render(); } } }, 'Siguiente', icon('right', 'h-4 w-4'))
+      : el('button', { type: 'submit', id: 'btn-crear', class: BTN_PRIMARY + ' flex-1' }, 'Crear bote'),
+  );
+
+  const form = el('form', {
+    class: 'space-y-4', novalidate: true,
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (c.step < 3) { if (leerPaso(c, true)) { c.step++; c.error = null; render(); } return; }
+      if (!leerPaso(c, true)) { render(); return; }
+      const btn = document.getElementById('btn-crear');
+      if (btn) { btn.disabled = true; btn.textContent = 'Creando…'; }
+      const cuota = Math.round(Number(d.cuota) * 100);
+      const body = {
+        titulo: d.titulo.trim(), descripcion: d.descripcion.trim(), cuota_centavos: cuota,
+        plazo: new Date(d.plazo).toISOString(), bizum: d.bizum.trim(), enlace_pago: d.enlace_pago.trim(),
+        pin: d.pin, participantes: d.participantes.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
+      };
+      let r;
+      try { r = await api('/api/botes', { method: 'POST', body }); }
+      catch { c.error = 'Sin conexión con el servidor. No se ha creado nada.'; render(); return; }
+      if (!r.ok) {
+        c.error = r.json?.error === 'validacion' ? 'Revisa los campos: falta algún dato o no tiene el formato correcto.' : mensajeError(r);
+        render(); return;
+      }
+      S.creado = r.json;
+      S.create = null;
+      S.view = 'created';
+      history.replaceState({}, '', '/');
+      render();
+    },
+  }, contenido, pie);
+
+  app.append(
+    cabecera(),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-md px-4 pb-16 pt-5' },
+      el('div', { class: 'mb-4' },
+        el('div', { class: 'flex items-center justify-between text-xs font-medium text-stone-500' },
+          el('span', null, `Paso ${c.step} de 3`),
+          el('span', null, pasos[c.step - 1]),
+        ),
+        el('div', { class: 'mt-2 flex gap-1.5', 'aria-hidden': 'true' },
+          [1, 2, 3].map((n) => el('span', { class: 'h-1.5 flex-1 rounded-full ' + (n <= c.step ? 'bg-emerald-600' : 'bg-stone-200') })),
+        ),
+      ),
+      el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+        el('h1', { class: 'mb-4 text-xl font-bold tracking-tight' }, pasos[c.step - 1]),
+        form,
+      ),
+    ),
+  );
+}
+
+function leerPaso(c, validar = false) {
+  const v = (id) => document.getElementById(id)?.value ?? '';
+  const d = c.datos;
+  if (c.step === 1) {
+    d.titulo = v('f-titulo'); d.descripcion = v('f-desc'); d.cuota = v('f-cuota');
+    if (!validar) return true;
+    if (!d.titulo.trim()) { c.error = 'Pon un título al bote.'; return false; }
+    const cuota = Number(d.cuota);
+    if (!Number.isFinite(cuota) || cuota < 1) { c.error = 'La cuota debe ser al menos 1 €.'; return false; }
+    if (cuota > 100000) { c.error = 'La cuota es demasiado alta.'; return false; }
+  } else if (c.step === 2) {
+    d.plazo = v('f-plazo'); d.bizum = v('f-bizum'); d.enlace_pago = v('f-enlace');
+    if (!validar) return true;
+    if (!d.plazo || !Number.isFinite(Date.parse(d.plazo))) { c.error = 'Elige una fecha y hora límite válidas.'; return false; }
+    if (Date.parse(d.plazo) <= Date.now()) { c.error = 'El plazo tiene que estar en el futuro.'; return false; }
+    if (d.bizum.trim() && !/^[0-9 +.\-]+$/.test(d.bizum.trim())) { c.error = 'El teléfono de Bizum solo puede tener números, espacios o guiones.'; return false; }
+    if (d.enlace_pago.trim() && !/^https?:\/\//i.test(d.enlace_pago.trim())) { c.error = 'El enlace de pago debe empezar por https://'; return false; }
+  } else {
+    d.participantes = v('f-participantes'); d.pin = v('f-pin'); d.pin2 = v('f-pin2');
+    if (!validar) return true;
+    if (!/^\d{4,8}$/.test(d.pin)) { c.error = 'El PIN debe tener entre 4 y 8 cifras.'; return false; }
+    if (d.pin !== d.pin2) { c.error = 'Los dos PIN no coinciden.'; return false; }
+  }
+  return true;
+}
+
+// ------------------------------------------------------------------ bote creado
+function renderCreated(app) {
+  const c = S.creado;
+  if (!c) { irInicio(); return; }
+  const linkGrupo = location.origin + '/?b=' + c.token_grupo;
+  const linkOrg = location.origin + '/?o=' + c.token_organizador;
+  app.append(
+    cabecera(),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-6' },
+      el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+        el('div', { class: 'mb-1 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800' }, icon('check', 'h-3.5 w-3.5'), 'Bote creado'),
+        el('h1', { class: 'text-xl font-bold tracking-tight' }, 'Guarda estos dos enlaces'),
+        el('p', { class: 'mt-1 text-sm text-stone-600' }, 'No hay cuentas ni correo: si pierdes el enlace de organizador, no hay forma de recuperarlo.'),
+        el('div', { class: 'mt-4 space-y-3' },
+          bloqueEnlace('Enlace para el grupo', 'Compártelo en WhatsApp. Con él se ve la lista y se avisa de un pago.', linkGrupo, true),
+          bloqueEnlace('Enlace de organizador (secreto)', 'Guárdalo en un lugar seguro. Pide el PIN y da acceso total al centro de control.', linkOrg, false),
+          el('button', {
+            type: 'button', class: BTN_PRIMARY + ' w-full',
+            onclick: () => {
+              const txt = `Te paso el bote para el regalo. Entra, mira quién falta y marca tu pago cuando lo hagas: ${linkGrupo}`;
+              window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener,noreferrer');
+            },
+          }, icon('share', 'h-4 w-4'), 'Compartir por WhatsApp'),
+          el('button', { type: 'button', class: BTN_SECONDARY + ' w-full', onclick: () => abrirPublico(c.token_grupo, { push: true }) }, 'Ir al bote'),
+        ),
+      ),
+      el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'El enlace de organizador también sirve para entrar en cualquier momento: ábrelo y te pedirá el PIN.'),
+    ),
+  );
+}
+
+function bloqueEnlace(label, desc, url, destacar) {
+  return el('div', { class: 'rounded-2xl border border-stone-200 p-3' },
+    el('div', { class: 'text-sm font-semibold' }, label),
+    el('p', { class: 'mt-0.5 text-xs leading-relaxed text-stone-500' }, desc),
+    el('div', { class: 'mt-2 flex items-center gap-2' },
+      el('code', { class: 'min-w-0 flex-1 truncate rounded-lg bg-stone-100 px-2 py-2 text-[11px] text-stone-700' }, url),
+      el('button', { type: 'button', class: 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ' + (destacar ? 'bg-emerald-600 text-white' : 'border border-stone-300 text-stone-700'), 'aria-label': 'Copiar ' + label, onclick: () => copiar(url, 'Enlace copiado') }, icon('copy', 'h-4 w-4')),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ vista pública
+function chipEstado(estado) {
+  const e = ESTADOS[estado] || ESTADOS.pendiente;
+  return el('span', { class: 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ' + e.chip },
+    el('span', { class: 'h-1.5 w-1.5 rounded-full ' + e.dot, 'aria-hidden': 'true' }), e.label);
+}
+
+function vacio(texto) {
+  return el('p', { class: 'px-2 py-6 text-center text-sm text-stone-500' }, texto);
+}
+
+function renderPublic(app) {
+  if (!S.tokenGrupo) { irInicio(); return; }
+  if (!S.pub) {
+    app.append(cabecera(), el('main', { id: 'contenido', class: 'mx-auto max-w-md px-4 pt-10' },
+      S.networkError
+        ? el('div', { class: 'rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-stone-200/70' },
+          icon('alert', 'mx-auto h-8 w-8 text-amber-600'),
+          el('h1', { class: 'mt-3 text-lg font-bold' }, 'No hay conexión con el servidor'),
+          el('p', { class: 'mt-1 text-sm text-stone-600' }, 'El bote sigue ahí. En cuanto vuelva la red se cargará solo.'),
+          el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => cargarPublico() }, 'Reintentar'))
+        : el('p', { class: 'text-center text-sm text-stone-500' }, 'Cargando el bote…')));
+    return;
+  }
+  const p = S.pub;
+  const c = p.counts;
+  const hechos = c.total - c.pendientes;
+  const pctPagado = c.total ? Math.round((c.verificados + c.en_revision) / c.total * 100) : 0;
+
+  const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+    el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),
+    p.bizum
+      ? el('div', { class: 'mt-3 flex items-center gap-3 rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200' },
+        el('span', { class: 'flex h-11 w-11 items-center justify-center rounded-xl bg-white text-stone-700 ring-1 ring-stone-200' }, icon('phone', 'h-5 w-5')),
+        el('div', { class: 'min-w-0 flex-1' },
+          el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Bizum a'),
+          el('div', { class: 'text-lg font-bold tabular-nums tracking-tight' }, p.bizum)),
+        el('button', { type: 'button', class: 'inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar número de Bizum ' + p.bizum, onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
+      )
+      : null,
+    p.enlace_pago
+      ? el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' mt-2 w-full' }, icon('link', 'h-4 w-4'), 'Abrir enlace de pago')
+      : null,
+    (p.bizum || p.enlace_pago)
+      ? el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: abrirQR }, icon('qr', 'h-5 w-5'), 'Ver código QR')
+      : el('p', { class: 'mt-3 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.'),
+    p.bizum ? el('p', { class: 'mt-2 text-center text-xs text-stone-500' }, `Envía exactamente ${money(p.cuota_centavos)} con tu nombre en el concepto.`) : null,
+  );
+
+  const lista = construirListaPublica();
+  const cont = el('div', { id: 'lista-pub' }, lista);
+
+  const buscador = el('input', {
+    class: INPUT + ' pl-10', id: 'buscar', type: 'search', placeholder: 'Buscar por nombre', value: S.busqueda,
+    'aria-label': 'Buscar participante por nombre', autocomplete: 'off',
+    oninput: (e) => {
+      S.busqueda = e.target.value;
+      cont.replaceChildren(construirListaPublica());
+      if (S.agrupar) { /* nada extra */ }
+    },
+  });
+
+  const filtros = el('div', { class: 'mt-2 flex flex-wrap items-center gap-2', role: 'group', 'aria-label': 'Filtrar participantes' },
+    ...[['todos', 'Todos'], ['pendientes', 'Pendientes'], ['pagados', 'Pagados']].map(([key, label]) =>
+      el('button', {
+        type: 'button', 'aria-pressed': S.filtro === key ? 'true' : 'false',
+        class: 'min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 transition ' + (S.filtro === key ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-700 ring-stone-300 hover:bg-stone-50'),
+        onclick: () => { S.filtro = key; render(); },
+      }, label)),
+    el('button', {
+      type: 'button', 'aria-pressed': S.agrupar ? 'true' : 'false', class: BTN_GHOST + ' ml-auto text-xs',
+      onclick: () => { S.agrupar = !S.agrupar; render(); },
+    }, S.agrupar ? 'Ver lista plana' : 'Agrupar por estado'),
+  );
+
+  app.append(
+    cabecera(el('button', { type: 'button', class: 'min-h-11 rounded-xl px-2 text-xs font-medium text-stone-500 underline decoration-stone-300 underline-offset-2 hover:text-stone-800', onclick: clicModoOrganizador }, 'Modo Organizador')),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-5' },
+      el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+        el('h1', { class: 'text-2xl font-extrabold leading-tight tracking-tight' }, p.titulo),
+        p.descripcion ? el('p', { class: 'mt-1.5 text-sm leading-relaxed text-stone-600' }, p.descripcion) : null,
+        el('div', { class: 'mt-4 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100' },
+          el('div', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, 'Te toca poner'),
+          el('div', { class: 'flex items-baseline justify-between gap-2' },
+            el('div', { class: 'text-3xl font-extrabold tracking-tight text-emerald-800' }, money(p.cuota_centavos)),
+            el('div', { class: 'text-xs font-medium text-emerald-800/80' }, 'por persona'),
+          ),
+        ),
+        el('div', { class: 'mt-4' }, construirCountdown()),
+      ),
+      el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+        el('div', { class: 'flex items-baseline justify-between gap-2' },
+          el('h2', { class: 'text-base font-bold tracking-tight' }, c.pendientes === 0 ? '¡Ya está todo el mundo!' : `Faltan ${c.pendientes} de ${c.total} personas`),
+          c.en_revision ? el('span', { class: 'text-xs font-medium text-amber-700' }, `${c.en_revision} en revisión`) : null,
+        ),
+        el('div', { class: 'mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-stone-200', role: 'img', 'aria-label': `${c.verificados} verificados, ${c.en_revision} en revisión, ${c.pendientes} pendientes de ${c.total}` },
+          c.verificados ? el('div', { class: 'bg-emerald-500', style: `width:${(c.verificados / c.total) * 100}%` }) : null,
+          c.en_revision ? el('div', { class: 'bg-amber-400', style: `width:${(c.en_revision / c.total) * 100}%` }) : null,
+        ),
+        el('p', { class: 'mt-2 text-xs leading-relaxed text-stone-500' }, `${hechos} de ${c.total} ya se han movido (${pctPagado} %). Marcar «Ya he pagado» es un aviso: el organizador lo comprueba en su banco y lo da por bueno.`),
+      ),
+      tarjetaPago,
+      el('section', null,
+        el('div', { class: 'mb-2 flex items-center justify-between px-1' },
+          el('h2', { class: 'text-base font-bold tracking-tight' }, 'Quién falta'),
+          el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas`),
+        ),
+        el('div', { class: 'relative' },
+          el('span', { class: 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400' }, icon('search', 'h-4 w-4')),
+          buscador,
+        ),
+        filtros,
+        el('div', { class: 'mt-2' }, cont),
+      ),
+      el('footer', { class: 'space-y-2 px-1 pt-2 text-center' },
+        el('p', { class: 'text-xs text-stone-500' }, 'BoteClaro solo registra avisos de pago. El dinero se mueve por tu banco o en mano.'),
+        el('button', { type: 'button', class: 'min-h-11 text-xs font-medium text-stone-600 underline underline-offset-2', onclick: abrirPrivacidad }, 'Privacidad y cómo funciona'),
+      ),
+    ),
+  );
+  iniciarReloj();
+}
+
+function construirListaPublica() {
+  const p = S.pub;
+  if (!p) return vacio('');
+  const q = norm(S.busqueda);
+  let rows = p.participantes.filter((x) => !q || norm(x.nombre).includes(q));
+  if (S.filtro === 'pendientes') rows = rows.filter((x) => x.estado === 'pendiente');
+  else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado !== 'pendiente');
+  if (!rows.length) {
+    return vacio(S.busqueda ? `Nadie coincide con «${S.busqueda}».` : S.filtro === 'pendientes' ? 'No queda nadie pendiente. ¡Bien!' : S.filtro === 'pagados' ? 'Todavía nadie ha avisado de un pago.' : 'Aún no hay participantes.');
+  }
+  if (!S.agrupar) {
+    return el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaPublica(x)));
+  }
+  const out = [];
+  for (const estado of ['pendiente', 'en_revision', 'verificado']) {
+    const grupo = rows.filter((x) => x.estado === estado);
+    if (!grupo.length) continue;
+    out.push(el('div', { class: 'mb-3' },
+      el('h3', { class: 'mb-1.5 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wide text-stone-500' }, `${ESTADOS[estado].label} · ${grupo.length}`),
+      el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaPublica(x))),
+    ));
+  }
+  return el('div', null, out);
+}
+
+function filaPublica(x) {
+  const e = ESTADOS[x.estado] || ESTADOS.pendiente;
+  const detalles = [];
+  if (x.aviso_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1' }, icon('clock', 'h-3 w-3'), `Pagó el ${fechaCorta(x.aviso_en)}`));
+  if (x.verificado_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1 text-emerald-700' }, icon('check', 'h-3 w-3'), `Verificado ${fechaCorta(x.verificado_en)}`));
+  return el('li', { class: 'flex items-start gap-3 p-3.5' },
+    el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-bold text-stone-600', 'aria-hidden': 'true' }, iniciales(x.nombre)),
+    el('div', { class: 'min-w-0 flex-1' },
+      el('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
+        el('span', { class: 'font-semibold leading-tight' }, x.nombre),
+        chipEstado(x.estado),
+        x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
+      ),
+      detalles.length ? el('div', { class: 'mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-500' }, detalles) : el('div', { class: 'mt-1 text-xs text-stone-500' }, 'Aún no ha avisado'),
+      x.nota_publica ? el('p', { class: 'mt-1.5 rounded-xl bg-stone-50 px-3 py-2 text-sm text-stone-700' }, `«${x.nota_publica}»`) : null,
+      x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
+    ),
+    x.estado === 'pendiente'
+      ? el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => abrirPago(x) }, 'Ya he pagado')
+      : null,
+  );
+}
+
+function abrirPago(x) {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Ya he pagado', `Avisas como ${x.nombre}`);
+    const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const form = el('form', { class: 'space-y-4', novalidate: true }, (() => {
+      const radios = Object.entries(METODOS).map(([val, label], i) =>
+        el('label', { class: 'block cursor-pointer' },
+          el('input', { type: 'radio', name: 'metodo', value: val, class: 'peer sr-only', checked: i === 0 }),
+          el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, label),
+        ));
+      return [
+        el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El organizador comprobará el pago en su banco y lo marcará como verificado. Tú no tienes que hacer nada más.'),
+        el('fieldset', null,
+          el('legend', { class: 'mb-1.5 text-sm font-medium text-stone-700' }, '¿Cómo lo has pagado?'),
+          el('div', { class: 'grid grid-cols-2 gap-2' }, radios),
+        ),
+        campo('Nota para el organizador (opcional)', el('textarea', { class: INPUT + ' min-h-[76px]', id: 'p-nota', maxlength: 300, placeholder: 'Ej.: Bizum del martes, a nombre de mi pareja…' })),
+        el('label', { class: 'flex cursor-pointer items-start gap-2.5 rounded-xl bg-stone-50 p-3' },
+          el('input', { type: 'checkbox', id: 'p-publica', class: 'mt-0.5 h-5 w-5 accent-emerald-600' }),
+          el('span', { class: 'text-sm leading-snug text-stone-700' }, 'Mostrar esta nota en la lista pública', el('span', { class: 'mt-0.5 block text-xs text-stone-500' }, 'Si no la marcas, solo la ve el organizador.')),
+        ),
+        error,
+        el('div', { class: 'flex gap-2' },
+          el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+          el('button', { type: 'submit', id: 'p-enviar', class: BTN_PRIMARY + ' flex-1' }, 'Avisar del pago'),
+        ),
+      ];
+    })());
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      error.classList.add('hidden');
+      const metodo = form.querySelector('input[name=metodo]:checked')?.value || 'bizum';
+      const nota = document.getElementById('p-nota').value.trim();
+      const notaPublica = document.getElementById('p-publica').checked;
+      const btn = document.getElementById('p-enviar');
+      btn.disabled = true; btn.textContent = 'Enviando…';
+      let r;
+      try {
+        r = await api(`/api/bote/${encodeURIComponent(S.tokenGrupo)}/avisos`, {
+          method: 'POST', body: { participante_id: x.id, metodo, nota: nota || null, nota_publica: notaPublica },
+        });
+      } catch {
+        error.textContent = 'Sin conexión. No se ha guardado el aviso; inténtalo de nuevo cuando vuelva la red.';
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Avisar del pago';
+        return;
+      }
+      if (!r.ok) {
+        error.textContent = mensajeError(r);
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Avisar del pago';
+        if (r.status === 409) cargarPublico();
+        return;
+      }
+      cerrarModal();
+      toast('Aviso enviado. El organizador lo revisará.');
+      await cargarPublico();
+    });
+    panel.append(form);
+  });
+}
+
+function abrirQR() {
+  const p = S.pub;
+  if (!p) return;
+  const texto = p.enlace_pago || `Bizum ${p.bizum}\n${money(p.cuota_centavos)}\n${p.titulo}\nConcepto: ${p.titulo}`;
+  abrirModal((panel) => {
+    modalHeader(panel, p.enlace_pago ? 'Pagar con el móvil' : 'Datos para Bizum');
+    let svg = null;
+    try {
+      const qr = qrcode(0, 'M');
+      qr.addData(texto);
+      qr.make();
+      const div = document.createElement('div');
+      div.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 32, scalable: true, alt: 'Código QR' });
+      svg = div.firstElementChild;
+      if (svg) { svg.setAttribute('class', 'mx-auto h-auto w-56 max-w-full'); svg.style.background = '#fff'; }
+    } catch { svg = null; }
+    panel.append(
+      el('div', { class: 'rounded-2xl bg-white p-3 ring-1 ring-stone-200' }, svg || el('p', { class: 'p-6 text-center text-sm text-stone-500' }, 'No se pudo generar el QR.')),
+      p.enlace_pago
+        ? el('p', { class: 'mt-3 text-center text-sm text-stone-600' }, 'Escanea el QR con la cámara del móvil y se abrirá el enlace de pago.')
+        : el('div', { class: 'mt-3 space-y-2' },
+          el('p', { class: 'rounded-xl bg-amber-50 px-3 py-2.5 text-sm leading-relaxed text-amber-900 ring-1 ring-amber-200' },
+            'Este QR no abre Bizum. Bizum se envía desde la app de tu banco buscando el número. Abajo tienes los datos para copiar.'),
+          el('div', { class: 'rounded-2xl bg-stone-50 p-3 text-sm ring-1 ring-stone-200' },
+            el('div', { class: 'flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Número'), el('span', { class: 'font-bold tabular-nums' }, p.bizum)),
+            el('div', { class: 'mt-1 flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Importe'), el('span', { class: 'font-bold' }, money(p.cuota_centavos))),
+            el('div', { class: 'mt-1 flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Concepto'), el('span', { class: 'max-w-[60%] text-right font-medium' }, p.titulo)),
+          ),
+          el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar número'),
+        ),
+      el('button', { type: 'button', class: BTN_SECONDARY + ' mt-3 w-full', onclick: () => cerrarModal() }, 'Cerrar'),
+    );
+  });
+}
+
+// ------------------------------------------------------------------ modo organizador: PIN
+async function clicModoOrganizador() {
+  try {
+    const r = await api('/api/org/bote');
+    if (r.ok) {
+      S.org = r.json;
+      S.offset = Date.parse(r.json.ahora) - Date.now();
+      S.view = 'org'; S.ultimaSync = Date.now(); S.cargando = false;
+      render(); iniciarPolling();
+      return;
+    }
+  } catch { /* sin sesión: explicamos */ }
+  abrirModal((panel) => {
+    modalHeader(panel, 'Modo Organizador');
+    panel.append(
+      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El centro de control está protegido. Para entrar necesitas el enlace secreto de organizador que se te entregó al crear el bote (el que contiene «?o=…»).'),
+      el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Ábrelo en el navegador y te pediremos tu PIN. Si no lo tienes, pídeselo a quien creó el bote.'),
+      el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => { cerrarModal(); history.pushState({}, '', '/'); S.orgToken = null; S.view = 'pin'; S.orgExpirada = true; render(); } }, 'Ya tengo el enlace de organizador'),
+      el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: () => cerrarModal() }, 'Cerrar'),
+    );
+  });
+}
+
+function renderPin(app) {
+  app.append(
+    cabecera(),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-sm space-y-4 px-4 pb-16 pt-8' },
+      el('section', { class: 'rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200/70' },
+        el('span', { class: 'inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-white' }, icon('lock', 'h-6 w-6')),
+        el('h1', { class: 'mt-4 text-xl font-bold tracking-tight' }, 'Centro de control'),
+        S.orgExpirada && !S.orgToken
+          ? el('div', null,
+            el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'La sesión ha caducado. Vuelve a abrir tu enlace secreto de organizador para entrar de nuevo.'),
+            el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: irInicio }, 'Volver al inicio'))
+          : el('div', null,
+            el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Introduce el PIN de organizador para ver y verificar los pagos.'),
+            (() => {
+              const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+              const input = el('input', {
+                class: INPUT + ' mt-4 text-center text-2xl tracking-[0.35em] tabular-nums', id: 'pin', type: 'password',
+                inputmode: 'numeric', autocomplete: 'off', maxlength: 8, 'aria-label': 'PIN de organizador', placeholder: '••••',
+              });
+              const form = el('form', {
+                class: 'mt-3', novalidate: true,
+                onsubmit: async (e) => {
+                  e.preventDefault();
+                  err.classList.add('hidden');
+                  const pin = input.value.trim();
+                  if (!/^\d{4,8}$/.test(pin)) { err.textContent = 'El PIN tiene entre 4 y 8 cifras.'; err.classList.remove('hidden'); return; }
+                  const btn = form.querySelector('button[type=submit]');
+                  btn.disabled = true; btn.textContent = 'Comprobando…';
+                  let r;
+                  try { r = await api('/api/org/sesion', { method: 'POST', body: { token: S.orgToken, pin } }); }
+                  catch { err.textContent = 'Sin conexión con el servidor.'; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar'; return; }
+                  if (!r.ok) {
+                    err.textContent = r.json?.error === 'credenciales'
+                      ? (r.json.intentos_restantes != null ? `PIN incorrecto. Te quedan ${r.json.intentos_restantes} intentos.` : 'PIN incorrecto.')
+                      : mensajeError(r);
+                    err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar';
+                    if (r.status === 401 || r.status === 429) input.select();
+                    return;
+                  }
+                  sessionStorage.setItem('bc_org', '1');
+                  S.orgToken = null;
+                  S.orgExpirada = false;
+                  history.replaceState({}, '', '/');
+                  S.view = 'org'; S.cargando = true; render();
+                  await cargarOrg();
+                  iniciarPolling();
+                },
+              }, input, err, el('button', { type: 'submit', class: BTN_PRIMARY + ' mt-3 w-full' }, 'Entrar'));
+              return form;
+            })(),
+            el('button', { type: 'button', class: 'mt-3 min-h-11 w-full text-xs font-medium text-stone-500 underline underline-offset-2', onclick: () => { history.replaceState({}, '', '/'); irInicio(); } }, 'Volver al inicio'),
+          ),
+      ),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ centro de control
+function renderOrg(app) {
+  if (!S.org) {
+    if (S.orgExpirada) { S.view = 'pin'; render(); return; }
+    app.append(cabecera(), el('main', { id: 'contenido', class: 'mx-auto max-w-md px-4 pt-10' },
+      S.networkError
+        ? el('div', { class: 'rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-stone-200/70' },
+          el('h1', { class: 'text-lg font-bold' }, 'No hay conexión con el servidor'),
+          el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => cargarOrg() }, 'Reintentar'))
+        : el('p', { class: 'text-center text-sm text-stone-500' }, 'Cargando el centro de control…')));
+    return;
+  }
+  const d = S.org;
+  const b = d.bote, c = d.counts, m = d.dinero;
+  const total = Math.max(1, m.total_centavos);
+  const pct = (v) => Math.round((v / total) * 100);
+
+  const resumen = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+    el('div', { class: 'flex items-start justify-between gap-3' },
+      el('div', { class: 'min-w-0' },
+        el('p', { class: 'text-[11px] font-semibold uppercase tracking-wider text-emerald-700' }, 'Centro de control'),
+        el('h1', { class: 'text-xl font-extrabold leading-tight tracking-tight' }, b.titulo),
+      ),
+      el('button', { type: 'button', class: BTN_GHOST + ' shrink-0 px-2 text-xs', title: 'Cerrar sesión', onclick: cerrarSesion }, icon('logout', 'h-4 w-4'), 'Salir'),
+    ),
+    el('div', { class: 'mt-4 grid grid-cols-3 gap-2 text-center' },
+      el('div', { class: 'rounded-2xl bg-emerald-50 p-2.5 ring-1 ring-emerald-100' },
+        el('div', { class: 'text-[11px] font-semibold text-emerald-700' }, 'Verificado'),
+        el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-emerald-800' }, money(m.verificado_centavos)),
+        el('div', { class: 'text-[11px] text-emerald-700/80' }, `${c.verificados} pers.`),
+      ),
+      el('div', { class: 'rounded-2xl bg-amber-50 p-2.5 ring-1 ring-amber-100' },
+        el('div', { class: 'text-[11px] font-semibold text-amber-700' }, 'En revisión'),
+        el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-amber-800' }, money(m.en_revision_centavos)),
+        el('div', { class: 'text-[11px] text-amber-700/80' }, `${c.en_revision} pers.`),
+      ),
+      el('div', { class: 'rounded-2xl bg-stone-100 p-2.5 ring-1 ring-stone-200' },
+        el('div', { class: 'text-[11px] font-semibold text-stone-600' }, 'Pendiente'),
+        el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-stone-800' }, money(m.pendiente_centavos)),
+        el('div', { class: 'text-[11px] text-stone-500' }, `${c.pendientes} pers.`),
+      ),
+    ),
+    el('div', { class: 'mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-stone-200', role: 'img', 'aria-label': `Verificado ${pct(m.verificado_centavos)} %, en revisión ${pct(m.en_revision_centavos)} %, pendiente ${pct(m.pendiente_centavos)} %` },
+      m.verificado_centavos ? el('div', { class: 'bg-emerald-500', style: `width:${pct(m.verificado_centavos)}%` }) : null,
+      m.en_revision_centavos ? el('div', { class: 'bg-amber-400', style: `width:${pct(m.en_revision_centavos)}%` }) : null,
+    ),
+    el('p', { class: 'mt-2 text-xs text-stone-500' }, `${money(m.verificado_centavos)} verificados de ${money(m.total_centavos)} en el bote. Cuota actual: ${money(b.cuota_centavos)}.`),
+    el('div', { class: 'mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200' },
+      el('div', { class: 'text-xs text-stone-600' }, el('span', { class: 'font-semibold text-stone-900' }, 'Plazo: '), fechaLarga(b.plazo)),
+      el('span', { class: 'text-xs font-semibold tabular-nums text-stone-700', id: 'org-restante' }, textoRestante(b.plazo)),
+    ),
+    el('div', { class: 'mt-4 flex flex-col gap-2' },
+      el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: copiarResumen }, icon('share', 'h-4 w-4'), 'Copiar resumen para WhatsApp'),
+      el('div', { class: 'grid grid-cols-2 gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), 'Añadir personas'),
+        el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirEditarBote }, icon('edit', 'h-4 w-4'), 'Editar bote'),
+      ),
+      el('div', { class: 'flex justify-center' },
+        b.token_grupo ? el('a', { class: BTN_GHOST + ' text-xs', href: '/?b=' + encodeURIComponent(b.token_grupo), target: '_blank', rel: 'noopener' }, icon('eye', 'h-4 w-4'), 'Ver como participante') : null,
+      ),
+    ),
+  );
+
+  const cont = el('div', null, construirListaOrg());
+
+  const seccionLista = el('section', null,
+    el('div', { class: 'mb-2 flex items-center justify-between px-1' },
+      el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
+      el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas`),
+    ),
+    cont,
+  );
+
+  const auditoria = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+    el('h2', { class: 'text-base font-bold tracking-tight' }, 'Historial'),
+    el('p', { class: 'mt-0.5 text-xs text-stone-500' }, 'Registro cronológico de avisos, confirmaciones y cambios. No se puede editar desde la app.'),
+    d.auditoria.length
+      ? el('ol', { class: 'mt-3 max-h-96 space-y-2.5 overflow-y-auto pr-1' }, d.auditoria.map((a) =>
+        el('li', { class: 'flex gap-2.5 text-sm' },
+          el('span', { class: 'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ' + (a.autor === 'organizador' ? 'bg-emerald-500' : 'bg-stone-400'), 'aria-hidden': 'true' }),
+          el('div', { class: 'min-w-0' },
+            el('p', { class: 'leading-snug text-stone-800' }, a.detalle),
+            el('p', { class: 'text-[11px] text-stone-500' }, `${fechaCorta(a.creado_en)} · ${a.autor === 'organizador' ? 'organizador' : 'participante'}`),
+          ),
+        )))
+      : el('p', { class: 'mt-3 text-sm text-stone-500' }, 'Sin movimientos todavía.'),
+  );
+
+  app.append(
+    cabecera(el('span', { class: 'inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-2.5 py-1 text-[11px] font-semibold text-white' }, icon('lock', 'h-3 w-3'), 'Organizador')),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-5' },
+      resumen, seccionLista, auditoria,
+      el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'Los cambios manuales aparecen en la vista pública como «Registrado o editado por el organizador».'),
+    ),
+  );
+  iniciarReloj();
+  // actualiza el texto "quedan X" del plazo en el panel con el mismo reloj
+  if (S.reloj) {
+    const id = setInterval(() => {
+      const n = document.getElementById('org-restante');
+      if (!n || !S.org) { clearInterval(id); return; }
+      n.textContent = textoRestante(S.org.bote.plazo);
+    }, 30000);
+  }
+}
+
+function construirListaOrg() {
+  const d = S.org;
+  if (!d) return vacio('');
+  const q = norm(S.busqueda);
+  let rows = d.participantes.filter((x) => !q || norm(x.nombre).includes(q));
+  if (S.filtro === 'pendientes') rows = rows.filter((x) => x.estado === 'pendiente');
+  else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado !== 'pendiente');
+  if (!rows.length) return vacio('No hay participantes que coincidan.');
+  if (!S.agrupar) {
+    return el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaOrg(x)));
+  }
+  const out = [];
+  for (const estado of ['pendiente', 'en_revision', 'verificado']) {
+    const grupo = rows.filter((x) => x.estado === estado);
+    if (!grupo.length) continue;
+    out.push(el('div', { class: 'mb-3' },
+      el('h3', { class: 'mb-1.5 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wide text-stone-500' }, `${ESTADOS[estado].label} · ${grupo.length}`),
+      el('ul', { class: 'divide-y divide-stone-100 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaOrg(x))),
+    ));
+  }
+  return el('div', null, out);
+}
+
+function filaOrg(x) {
+  const importe = x.importe_centavos ?? S.org.bote.cuota_centavos;
+  const detalles = [];
+  if (x.aviso_en) detalles.push(`Avisó ${fechaCorta(x.aviso_en)}`);
+  if (x.verificado_en) detalles.push(`Verificado ${fechaCorta(x.verificado_en)}`);
+  if (x.metodo) detalles.push(METODOS[x.metodo] || x.metodo);
+  return el('li', { class: 'p-3.5' },
+    el('div', { class: 'flex items-start gap-3' },
+      el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-bold text-stone-600', 'aria-hidden': 'true' }, iniciales(x.nombre)),
+      el('div', { class: 'min-w-0 flex-1' },
+        el('div', { class: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
+          el('span', { class: 'font-semibold leading-tight' }, x.nombre),
+          chipEstado(x.estado),
+          x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
+        ),
+        el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${money(importe)}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
+        detalles.length ? el('div', { class: 'mt-0.5 text-xs text-stone-500' }, detalles.join(' · ')) : null,
+        x.nota_privada || x.nota_es_publica
+          ? el('div', { class: 'mt-1.5 rounded-xl px-3 py-2 text-sm ring-1 ' + (x.nota_es_publica ? 'bg-stone-50 text-stone-700 ring-stone-200' : 'bg-amber-50 text-amber-950 ring-amber-200') },
+            el('span', { class: 'mr-1 inline-flex align-middle text-amber-700' }, icon('lock', 'h-3.5 w-3.5')),
+            x.nota_privada ? el('span', { class: 'text-[11px] font-semibold uppercase tracking-wide text-amber-700' }, 'Nota privada · ') : el('span', { class: 'text-[11px] font-semibold uppercase tracking-wide text-stone-500' }, 'Nota pública · '),
+            x.nota_privada || x.nota_publica)
+          : null,
+      ),
+      el('span', { class: 'shrink-0 text-sm font-bold tabular-nums text-stone-700' }, money(importe)),
+    ),
+    el('div', { class: 'mt-2 flex flex-wrap gap-2' },
+      x.estado === 'en_revision'
+        ? el('button', { type: 'button', class: 'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => confirmarPago(x) }, icon('check', 'h-4 w-4'), 'Confirmar')
+        : null,
+      el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1 text-xs', onclick: () => abrirEditarParticipante(x) }, icon('edit', 'h-4 w-4'), 'Editar'),
+      x.estado === 'en_revision'
+        ? el('button', { type: 'button', class: BTN_GHOST + ' text-xs text-amber-800', onclick: () => rechazarPago(x) }, 'Rechazar')
+        : null,
+    ),
+  );
+}
+
+async function confirmarPago(x) {
+  const r = await accion(async () => api(`/api/org/participantes/${x.id}/confirmar`, { method: 'POST' }));
+  if (r && r.ok) { S.org = r.json; toast(`Pago de ${x.nombre} verificado.`); render(); }
+}
+
+async function rechazarPago(x) {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Rechazar aviso', x.nombre);
+    panel.append(
+      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El participante volverá a estar pendiente y podrá avisar de nuevo. El aviso rechazado queda en el historial.'),
+      el('div', { class: 'mt-4 flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'button', id: 'btn-rechazar', class: 'inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700', onclick: async () => {
+          const r = await accion(async () => api(`/api/org/participantes/${x.id}/rechazar`, { method: 'POST' }));
+          if (r && r.ok) { S.org = r.json; cerrarModal(); toast(`Aviso de ${x.nombre} rechazado. Vuelve a pendiente.`); render(); }
+        } }, 'Rechazar aviso'),
+      ),
+    );
+  });
+}
+
+async function accion(fn) {
+  try {
+    const r = await fn();
+    if (!r.ok) { toast(mensajeError(r), 'error'); if (r.status === 401) { S.view = 'pin'; render(); } return null; }
+    return r;
+  } catch {
+    toast('Sin conexión. No se ha guardado el cambio.', 'error');
+    return null;
+  }
+}
+
+function abrirEditarParticipante(x) {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Editar participante', x.nombre);
+    const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const selEstado = el('select', { class: INPUT, id: 'e-estado' },
+      el('option', { value: 'pendiente', selected: x.estado === 'pendiente' }, 'Pendiente'),
+      el('option', { value: 'en_revision', selected: x.estado === 'en_revision' }, 'En revisión'),
+      el('option', { value: 'verificado', selected: x.estado === 'verificado' }, 'Verificado'),
+    );
+    const selMetodo = el('select', { class: INPUT, id: 'e-metodo' },
+      el('option', { value: '', selected: !x.metodo }, 'Sin indicar'),
+      ...Object.entries(METODOS).map(([v, l]) => el('option', { value: v, selected: x.metodo === v }, l)),
+    );
+    const form = el('form', { class: 'space-y-4', novalidate: true },
+      campo('Nombre', el('input', { class: INPUT, id: 'e-nombre', maxlength: 60, value: x.nombre })),
+      campo('Estado', selEstado, 'Verificado solo debería estar si lo has comprobado en tu banco.'),
+      campo('Método de pago', selMetodo),
+      campo('Fecha y hora en que pagó', el('input', { class: INPUT, id: 'e-fecha', type: 'datetime-local', value: x.aviso_en ? toLocalInput(x.aviso_en) : '' }), 'Si lo dejas vacío al pasarlo a verificado, se usará la hora actual.'),
+      campo('Nota', el('textarea', { class: INPUT + ' min-h-[76px]', id: 'e-nota', maxlength: 300, value: x.nota_privada || x.nota_publica || '' })),
+      el('label', { class: 'flex cursor-pointer items-start gap-2.5 rounded-xl bg-stone-50 p-3' },
+        el('input', { type: 'checkbox', id: 'e-publica', class: 'mt-0.5 h-5 w-5 accent-emerald-600', checked: !!x.nota_es_publica }),
+        el('span', { class: 'text-sm leading-snug text-stone-700' }, 'Mostrar la nota en la lista pública', el('span', { class: 'mt-0.5 block text-xs text-stone-500' }, 'Sin marcar, solo la ves tú (candado en este panel).')),
+      ),
+      el('p', { class: 'rounded-xl bg-stone-50 px-3 py-2 text-xs leading-relaxed text-stone-500' }, 'Cualquier cambio manual se mostrará en la vista pública como «Registrado o editado por el organizador» y quedará en el historial.'),
+      err,
+      el('div', { class: 'flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'submit', id: 'e-guardar', class: BTN_PRIMARY + ' flex-1' }, 'Guardar'),
+      ),
+      el('button', { type: 'button', id: 'e-eliminar', class: 'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium text-red-700 hover:bg-red-50' }, icon('trash', 'h-4 w-4'), 'Eliminar participante'),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.classList.add('hidden');
+      const nombre = document.getElementById('e-nombre').value.trim();
+      if (!nombre) { err.textContent = 'El nombre no puede estar vacío.'; err.classList.remove('hidden'); return; }
+      const fecha = document.getElementById('e-fecha').value;
+      const body = {
+        nombre,
+        estado: document.getElementById('e-estado').value,
+        metodo: document.getElementById('e-metodo').value || null,
+        aviso_en: fecha ? new Date(fecha).toISOString() : null,
+        nota: document.getElementById('e-nota').value.trim() || null,
+        nota_publica: document.getElementById('e-publica').checked,
+      };
+      const btn = document.getElementById('e-guardar');
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      const r = await accion(async () => api(`/api/org/participantes/${x.id}`, { method: 'PATCH', body }));
+      if (r) { S.org = r.json; cerrarModal(); toast(`${nombre} actualizado.`); render(); }
+      else { btn.disabled = false; btn.textContent = 'Guardar'; }
+    });
+    // eliminar en dos pasos
+    let armado = false;
+    const btnDel = form.querySelector('#e-eliminar');
+    btnDel.addEventListener('click', async () => {
+      if (!armado) { armado = true; btnDel.textContent = '¿Seguro? Pulsa otra vez para eliminar'; btnDel.classList.add('bg-red-50'); return; }
+      btnDel.disabled = true; btnDel.textContent = 'Eliminando…';
+      const r = await accion(async () => api(`/api/org/participantes/${x.id}`, { method: 'DELETE' }));
+      if (r) { S.org = r.json; cerrarModal(); toast(`${x.nombre} eliminado.`); render(); }
+      else { btnDel.disabled = false; armado = false; btnDel.textContent = 'Eliminar participante'; btnDel.classList.remove('bg-red-50'); }
+    });
+    panel.append(form);
+  });
+}
+
+function abrirAnadir() {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Añadir participantes', 'Uno por línea o separados por saltos de línea');
+    const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const form = el('form', { class: 'space-y-4', novalidate: true },
+      campo('Nombres', el('textarea', { class: INPUT + ' min-h-[140px]', id: 'a-nombres', placeholder: 'Ana Ruiz\nLuis Gómez\nMarta Serrano' }), 'Los nombres repetidos (aunque cambien mayúsculas o tildes) se ignoran.'),
+      err,
+      el('div', { class: 'flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'submit', id: 'a-guardar', class: BTN_PRIMARY + ' flex-1' }, 'Añadir'),
+      ),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.classList.add('hidden');
+      const nombres = document.getElementById('a-nombres').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      if (!nombres.length) { err.textContent = 'Escribe al menos un nombre.'; err.classList.remove('hidden'); return; }
+      const btn = document.getElementById('a-guardar');
+      btn.disabled = true; btn.textContent = 'Añadiendo…';
+      const r = await accion(async () => api('/api/org/participantes', { method: 'POST', body: { nombres } }));
+      if (r) {
+        S.org = r.json;
+        cerrarModal();
+        toast(r.json.added ? `${r.json.added} participante${r.json.added === 1 ? '' : 's'} añadido${r.json.added === 1 ? '' : 's'}${r.json.skipped?.length ? `. Ya estaban: ${r.json.skipped.join(', ')}.` : '.'}` : `Ninguno nuevo. Ya estaban: ${(r.json.skipped || []).join(', ')}.`, r.json.added ? 'ok' : 'error');
+        render();
+      } else { btn.disabled = false; btn.textContent = 'Añadir'; }
+    });
+    panel.append(form);
+  });
+}
+
+function abrirEditarBote() {
+  const b = S.org.bote;
+  abrirModal((panel) => {
+    modalHeader(panel, 'Editar bote', 'Cambios visibles para todo el grupo');
+    const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const form = el('form', { class: 'space-y-4', novalidate: true },
+      campo('Título', el('input', { class: INPUT, id: 'b-titulo', maxlength: 80, value: b.titulo })),
+      campo('Descripción', el('textarea', { class: INPUT + ' min-h-[72px]', id: 'b-desc', maxlength: 500, value: b.descripcion })),
+      campo('Cuota por persona (€)', el('input', { class: INPUT, id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2) }), 'Lo ya verificado conserva el importe con el que se registró.'),
+      campo('Fecha y hora límite', el('input', { class: INPUT, id: 'b-plazo', type: 'datetime-local', value: toLocalInput(b.plazo) })),
+      campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
+      campo('Enlace de pago', el('input', { class: INPUT, id: 'b-enlace', type: 'url', maxlength: 500, placeholder: 'https://…', value: b.enlace_pago })),
+      campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, el PIN anterior deja de funcionar.'),
+      err,
+      el('div', { class: 'flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'submit', id: 'b-guardar', class: BTN_PRIMARY + ' flex-1' }, 'Guardar cambios'),
+      ),
+    );
+    const zonaPeligro = el('div', { class: 'mt-4 rounded-2xl border border-red-200 bg-red-50/60 p-3' },
+      el('p', { class: 'text-sm font-semibold text-red-800' }, 'Borrar el bote'),
+      el('p', { class: 'mt-0.5 text-xs leading-relaxed text-red-700' }, 'Elimina el bote, los participantes y el historial. No se puede deshacer.'),
+      el('button', { type: 'button', id: 'b-borrar', class: 'mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-3 text-sm font-semibold text-red-700 hover:bg-red-50' }, icon('trash', 'h-4 w-4'), 'Borrar bote y todos los datos'),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.classList.add('hidden');
+      const titulo = document.getElementById('b-titulo').value.trim();
+      const cuota = Number(document.getElementById('b-cuota').value);
+      const plazo = document.getElementById('b-plazo').value;
+      const pin = document.getElementById('b-pin').value.trim();
+      if (!titulo) { err.textContent = 'El título no puede estar vacío.'; err.classList.remove('hidden'); return; }
+      if (!Number.isFinite(cuota) || cuota < 1) { err.textContent = 'La cuota debe ser al menos 1 €.'; err.classList.remove('hidden'); return; }
+      if (!plazo || !Number.isFinite(Date.parse(plazo))) { err.textContent = 'La fecha límite no es válida.'; err.classList.remove('hidden'); return; }
+      if (pin && !/^\d{4,8}$/.test(pin)) { err.textContent = 'El PIN debe tener entre 4 y 8 cifras.'; err.classList.remove('hidden'); return; }
+      const body = {
+        titulo, descripcion: document.getElementById('b-desc').value.trim(),
+        cuota_centavos: Math.round(cuota * 100), plazo: new Date(plazo).toISOString(),
+        bizum: document.getElementById('b-bizum').value.trim(), enlace_pago: document.getElementById('b-enlace').value.trim(),
+      };
+      if (pin) body.pin = pin;
+      const btn = document.getElementById('b-guardar');
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      const r = await accion(async () => api('/api/org/bote', { method: 'PATCH', body }));
+      if (r) { S.org = r.json; cerrarModal(); toast(pin ? 'Bote actualizado. PIN cambiado.' : 'Bote actualizado.'); render(); }
+      else { btn.disabled = false; btn.textContent = 'Guardar cambios'; }
+    });
+    let armado = false;
+    const btnDel = zonaPeligro.querySelector('#b-borrar');
+    btnDel.addEventListener('click', async () => {
+      if (!armado) { armado = true; btnDel.textContent = '¿Seguro? Pulsa otra vez para borrar todo'; return; }
+      btnDel.disabled = true; btnDel.textContent = 'Borrando…';
+      try {
+        const r = await api('/api/org/bote', { method: 'DELETE' });
+        if (!r.ok) { toast(mensajeError(r), 'error'); btnDel.disabled = false; btnDel.textContent = 'Borrar bote y todos los datos'; armado = false; return; }
+      } catch { toast('Sin conexión. No se ha borrado nada.', 'error'); btnDel.disabled = false; btnDel.textContent = 'Borrar bote y todos los datos'; armado = false; return; }
+      sessionStorage.removeItem('bc_org');
+      S.org = null; S.orgToken = null; S.orgExpirada = false;
+      cerrarModal(true);
+      toast('Bote y datos eliminados.');
+      irInicio();
+    });
+    panel.append(form, zonaPeligro);
+  });
+}
+
+async function copiarResumen() {
+  // datos frescos antes de copiar
+  try {
+    const r = await api('/api/org/bote');
+    if (r.ok) { S.org = r.json; S.offset = Date.parse(r.json.ahora) - Date.now(); }
+  } catch { /* usamos los últimos datos conocidos */ }
+  await copiar(resumenWhatsApp(S.org), 'Resumen copiado. Pégalo en el grupo de WhatsApp.');
+}
+
+function resumenWhatsApp(d) {
+  const b = d.bote, c = d.counts;
+  const link = location.origin + '/?b=' + b.token_grupo;
+  const porEstado = { pendiente: [], en_revision: [], verificado: [] };
+  for (const p of d.participantes) (porEstado[p.estado] || porEstado.pendiente).push(p.nombre);
+  const ms = Math.max(0, restante(b.plazo));
+  const dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24;
+  const plazo = ms <= 0 ? 'plazo vencido' : `quedan ${dd} d ${hh} h`;
+  const lines = [];
+  lines.push(`*${b.titulo}* 🎁`);
+  if (b.descripcion) lines.push(b.descripcion);
+  lines.push('');
+  lines.push(`💶 Cuota: ${money(b.cuota_centavos)} por persona`);
+  lines.push(`⏳ ${plazo} · hasta el ${fechaCorta(b.plazo)}`);
+  if (b.bizum) lines.push(`📱 Bizum: ${b.bizum}`);
+  if (b.enlace_pago) lines.push(`🔗 Pagar: ${b.enlace_pago}`);
+  lines.push(`👥 Faltan ${c.faltan} de ${c.total} · ${c.verificados} verificados, ${c.en_revision} en revisión`);
+  lines.push('');
+  if (porEstado.verificado.length) lines.push(`✅ Verificados (${porEstado.verificado.length}): ${porEstado.verificado.join(', ')}`);
+  if (porEstado.en_revision.length) lines.push(`🟡 En revisión (${porEstado.en_revision.length}): ${porEstado.en_revision.join(', ')}`);
+  if (porEstado.pendiente.length) lines.push(`⏳ Pendientes (${porEstado.pendiente.length}): ${porEstado.pendiente.join(', ')}`);
+  lines.push('');
+  lines.push(`👉 Mira la lista y apunta tu pago aquí: ${link}`);
+  lines.push('— BoteClaro');
+  return lines.join('\n');
+}
+
+async function cerrarSesion() {
+  try { await api('/api/org/salir', { method: 'POST' }); } catch { /* da igual */ }
+  sessionStorage.removeItem('bc_org');
+  S.org = null; S.orgToken = null; S.orgExpirada = false;
+  irInicio();
+}
+
+// ------------------------------------------------------------------ privacidad
+function abrirPrivacidad() {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Privacidad y cómo funciona', 'BoteClaro');
+    panel.append(
+      el('div', { class: 'space-y-3 text-sm leading-relaxed text-stone-700' },
+        el('p', null, el('strong', null, 'Qué guardamos. '), 'Solo el nombre que escribe el organizador, el estado del pago, el método, la fecha y la nota opcional. No hay cuentas, correos ni contraseñas.'),
+        el('p', null, el('strong', null, 'Quién ve qué. '), 'La vista pública muestra nombres, estado, fecha del pago y solo las notas marcadas como públicas. Las notas privadas, el historial y los totales solo se ven en el centro de control.'),
+        el('p', null, el('strong', null, 'Un aviso no es una prueba. '), 'Cualquiera con el enlace del grupo puede pulsar «Ya he pagado» en una fila. Es una declaración: el organizador comprueba el dinero y solo él marca «Verificado».'),
+        el('p', null, el('strong', null, 'Dónde está. '), 'En el servidor de esta instalación. El responsable del tratamiento es quien organiza el bote.'),
+        el('p', null, el('strong', null, 'Cuánto dura. '), 'Hasta que el organizador borra el bote: entonces se eliminan participantes, avisos e historial.'),
+        el('p', null, el('strong', null, 'Pagos. '), 'BoteClaro no procesa dinero ni se conecta con tu banco. El Bizum o la transferencia se hacen por fuera, en tu app.'),
+        el('p', { class: 'rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600' }, 'Instalación local sin cifrado (HTTP en red local). No la uses con datos reales fuera de tu casa.'),
+      ),
+      el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => cerrarModal() }, 'Entendido'),
+    );
+  });
+}
+
+function renderNoEncontrado(app) {
+  app.append(cabecera(), el('main', { id: 'contenido', class: 'mx-auto max-w-md px-4 pt-10' },
+    el('div', { class: 'rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-stone-200/70' },
+      icon('alert', 'mx-auto h-8 w-8 text-amber-600'),
+      el('h1', { class: 'mt-3 text-lg font-bold' }, 'Este bote no existe o ya no está'),
+      el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Puede que el enlace esté incompleto o que el organizador haya borrado el bote. Pídele el enlace otra vez.'),
+      el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: irInicio }, 'Ir al inicio'),
+    ),
+  ));
+}
+
+// ------------------------------------------------------------------ arranque
+function init() {
+  window.addEventListener('offline', () => { S.networkError = true; document.getElementById('offline')?.classList.remove('hidden'); });
+  window.addEventListener('online', () => { S.networkError = false; document.getElementById('offline')?.classList.add('hidden'); refrescar(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (S.view === 'public' || S.view === 'org') && Date.now() - S.ultimaSync > 8000) refrescar();
+  });
+  window.addEventListener('focus', () => {
+    if ((S.view === 'public' || S.view === 'org') && Date.now() - S.ultimaSync > 15000) refrescar();
+  });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.modalAbierto) cerrarModal(); });
+
+  const params = new URLSearchParams(location.search);
+  const b = params.get('b');
+  const o = params.get('o');
+
+  if (b) { abrirPublico(b); return; }
+  if (o) {
+    S.orgToken = o;
+    S.view = 'pin';
+    // si ya hay sesión válida en esta cookie, entra directo
+    api('/api/org/bote').then((r) => {
+      if (r.ok) {
+        S.org = r.json; S.offset = Date.parse(r.json.ahora) - Date.now();
+        S.view = 'org'; S.ultimaSync = Date.now();
+        sessionStorage.setItem('bc_org', '1');
+        history.replaceState({}, '', '/');
+        render(); iniciarPolling();
+      } else {
+        S.cargando = false; render();
+      }
+    }).catch(() => { S.cargando = false; render(); });
+    return;
+  }
+  if (sessionStorage.getItem('bc_org') === '1') {
+    S.view = 'org';
+    render();
+    cargarOrg().then(() => { if (S.view === 'org') iniciarPolling(); });
+    return;
+  }
+  render();
+}
+
+init();
