@@ -464,9 +464,6 @@
   .w-full {
     width: 100%;
   }
-  .max-w-\[60\%\] {
-    max-width: 60%;
-  }
   .max-w-\[92vw\] {
     max-width: 92vw;
   }
@@ -849,9 +846,6 @@
   .text-center {
     text-align: center;
   }
-  .text-right {
-    text-align: right;
-  }
   .align-middle {
     vertical-align: middle;
   }
@@ -961,9 +955,6 @@
   }
   .text-amber-800 {
     color: var(--color-amber-800);
-  }
-  .text-amber-900 {
-    color: var(--color-amber-900);
   }
   .text-amber-950 {
     color: var(--color-amber-950);

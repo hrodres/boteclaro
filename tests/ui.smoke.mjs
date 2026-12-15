@@ -125,14 +125,32 @@ try {
     assert.ok(!(await fila.innerText()).includes('Pagado en mano'));
   });
 
-  await check('QR del ejemplo abre con SVG escaneable', async () => {
-    await page.getByRole('button', { name: 'Ver código QR' }).click();
-    await page.waitForSelector('[role=dialog]');
-    const txt = await page.locator('[role=dialog]').innerText();
-    assert.match(txt, /Escanea el QR/);
-    assert.ok(await page.locator('[role=dialog] svg').count() >= 1, 'sin SVG de QR');
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('[role=dialog]', { state: 'detached' });
+  await check('QR solo aparece con enlace de pago (la demo no lo tiene)', async () => {
+    assert.equal(await page.getByRole('button', { name: 'Ver código QR' }).count(), 0, 'la demo no debe mostrar QR');
+    assert.equal(await page.getByRole('link', { name: 'Abrir enlace de pago' }).count(), 0);
+    // con enlace de pago sí hay QR y abre un SVG escaneable
+    const r = await fetch(base + '/api/botes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo: 'Bote con enlace', descripcion: '', cuota_centavos: 1000,
+        plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+        bizum: '600 123 456', enlace_pago: 'https://example.com/pagar', pin: '1234', participantes: ['Ana'],
+      }),
+    });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    const ctx2 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const p2 = await ctx2.newPage();
+    p2.setDefaultTimeout(8000);
+    try {
+      await p2.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      await p2.getByRole('button', { name: 'Ver código QR' }).click();
+      await p2.waitForSelector('[role=dialog]');
+      const txt = await p2.locator('[role=dialog]').innerText();
+      assert.match(txt, /Escanea el QR/);
+      assert.ok(await p2.locator('[role=dialog] svg').count() >= 1, 'sin SVG de QR');
+    } finally { await ctx2.close(); }
   });
 
   await check('modo organizador sin sesión explica cómo entrar', async () => {

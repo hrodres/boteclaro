@@ -36,8 +36,9 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 - El plazo máximo es de 30 días desde que se crea el bote (se valida también al
   editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado.
-- Teléfono para Bizum con botón de copiar, enlace de pago opcional y QR. Si no
-  hay enlace, el QR muestra número, importe y concepto y avisa de que no abre Bizum.
+- Teléfono para Bizum con botón de copiar y enlace de pago opcional. Si hay
+  enlace de pago, se muestra también un botón para abrir su código QR (el QR
+  solo existe cuando hay enlace; Bizum se paga desde la app del banco).
   El concepto de pago es opcional (si está vacío se usa el título).
 - Autoapuntado: «¿No estás en la lista? Apúntate» añade tu nombre a la lista
   (pediste que estuviera siempre disponible). Tope fijo de 50 personas y sin

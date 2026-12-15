@@ -707,9 +707,9 @@ function renderPublic(app) {
     p.enlace_pago
       ? el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' mt-2 w-full' }, icon('link', 'h-4 w-4'), 'Abrir enlace de pago')
       : null,
-    (p.bizum || p.enlace_pago)
+    p.enlace_pago
       ? el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: abrirQR }, icon('qr', 'h-5 w-5'), 'Ver código QR')
-      : el('p', { class: 'mt-3 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.'),
+      : (!p.bizum ? el('p', { class: 'mt-3 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.') : null),
     p.bizum ? el('p', { class: 'mt-2 text-center text-xs text-stone-500' }, `Envía exactamente ${money(p.cuota_centavos)} con el concepto «${conceptoPago}».`) : null,
   );
 
@@ -956,15 +956,13 @@ function abrirApuntarse() {
 
 function abrirQR() {
   const p = S.pub;
-  if (!p) return;
-  const concepto = (p.concepto || p.titulo || '').trim();
-  const texto = p.enlace_pago || `Bizum ${p.bizum}\n${money(p.cuota_centavos)}\n${p.titulo}\nConcepto: ${concepto}`;
+  if (!p || !p.enlace_pago) return;
   abrirModal((panel) => {
-    modalHeader(panel, p.enlace_pago ? 'Pagar con el móvil' : 'Datos para Bizum');
+    modalHeader(panel, 'Pagar con el móvil');
     let svg = null;
     try {
       const qr = qrcode(0, 'M');
-      qr.addData(texto);
+      qr.addData(p.enlace_pago);
       qr.make();
       const div = document.createElement('div');
       div.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 32, scalable: true, alt: 'Código QR' });
@@ -973,18 +971,7 @@ function abrirQR() {
     } catch { svg = null; }
     panel.append(
       el('div', { class: 'rounded-2xl bg-white p-3 ring-1 ring-stone-200' }, svg || el('p', { class: 'p-6 text-center text-sm text-stone-500' }, 'No se pudo generar el QR.')),
-      p.enlace_pago
-        ? el('p', { class: 'mt-3 text-center text-sm text-stone-600' }, 'Escanea el QR con la cámara del móvil y se abrirá el enlace de pago.')
-        : el('div', { class: 'mt-3 space-y-2' },
-          el('p', { class: 'rounded-xl bg-amber-50 px-3 py-2.5 text-sm leading-relaxed text-amber-900 ring-1 ring-amber-200' },
-            'Este QR no abre Bizum. Bizum se envía desde la app de tu banco buscando el número. Abajo tienes los datos para copiar.'),
-          el('div', { class: 'rounded-2xl bg-stone-50 p-3 text-sm ring-1 ring-stone-200' },
-            el('div', { class: 'flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Número'), el('span', { class: 'font-bold tabular-nums' }, p.bizum)),
-            el('div', { class: 'mt-1 flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Importe'), el('span', { class: 'font-bold' }, money(p.cuota_centavos))),
-            el('div', { class: 'mt-1 flex justify-between gap-2' }, el('span', { class: 'text-stone-500' }, 'Concepto'), el('span', { class: 'max-w-[60%] text-right font-medium' }, concepto)),
-          ),
-          el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar número'),
-        ),
+      el('p', { class: 'mt-3 text-center text-sm text-stone-600' }, 'Escanea el QR con la cámara del móvil y se abrirá el enlace de pago.'),
       el('button', { type: 'button', class: BTN_SECONDARY + ' mt-3 w-full', onclick: () => cerrarModal() }, 'Cerrar'),
     );
   });

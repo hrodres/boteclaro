@@ -26,7 +26,7 @@ export function seedDemo(db, { now = new Date() } = {}) {
     1500,
     plazo,
     '600 123 456',
-    'https://example.com/pagar/regalo-laura',
+    '',
     tokenGrupo,
     sha256(tokenGrupo),
     sha256(tokenOrg),
