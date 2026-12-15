@@ -62,9 +62,3 @@ CREATE TABLE IF NOT EXISTS admin_sesiones (
   expira_en TEXT NOT NULL,
   creado_en TEXT NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS admin_sesiones (
-  token_hash TEXT PRIMARY KEY,
-  expira_en TEXT NOT NULL,
-  creado_en TEXT NOT NULL
-);
