@@ -326,7 +326,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
   }
 
   function validPin(v) {
-    return typeof v === 'string' && /^\d{4,8}$/.test(v);
+    return typeof v === 'string' && /^\d{6,12}$/.test(v);
   }
 
   function normalizeBoteInput(body, { requireAll }) {
@@ -910,11 +910,11 @@ export function startFromEnv() {
   if (demo) {
     console.log('Bote demo creado:');
     console.log(`  Participantes: http://localhost:${port}${demo.urlGrupo}`);
-    console.log(`  Organizador:   http://localhost:${port}${demo.urlOrg}  (PIN 1234)`);
+    console.log(`  Organizador:   http://localhost:${port}${demo.urlOrg}  (PIN 123456)`);
     try {
       fs.writeFileSync(
         path.join(dataDir, 'demo-links.txt'),
-        `Participantes: http://localhost:${port}${demo.urlGrupo}\nOrganizador:   http://localhost:${port}${demo.urlOrg}\nPIN: 1234\n`
+        `Participantes: http://localhost:${port}${demo.urlGrupo}\nOrganizador:   http://localhost:${port}${demo.urlOrg}\nPIN: 123456\n`
       );
     } catch { /* sin permisos: solo se pierde la comodidad */ }
   }

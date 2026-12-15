@@ -226,7 +226,7 @@ function abrirModal(build) {
   build(panel);
   document.body.classList.add('overflow-hidden');
   const focusable = panel.querySelector('input:not([type=checkbox]):not([type=radio]), select, textarea, button');
-  if (focusable) setTimeout(() => focusable.focus(), 30);
+  if (focusable) focusable.focus();
 }
 
 function trapTab(e) {
@@ -277,6 +277,7 @@ const INPUT = 'w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 te
 const BTN_PRIMARY = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-60';
 const BTN_SECONDARY = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 disabled:opacity-60';
 const BTN_GHOST = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-stone-600 hover:bg-stone-100 disabled:opacity-60';
+const BTN_WARN = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-60';
 
 // ------------------------------------------------------------------ reloj y polling
 function pintarReloj() {
@@ -424,9 +425,11 @@ function abrirPublico(token, { push = false } = {}) {
 function render() {
   const app = document.getElementById('app');
   if (!app) return;
+  const y = window.scrollY;
+  const claveVista = S.view + '|' + (S.tokenGrupo || S.org?.bote?.id || S.adminBoteId || '');
+  const mismaVista = S._vistaRender === claveVista;
   document.getElementById('offline')?.classList.toggle('hidden', !(S.networkError || !navigator.onLine));
   app.replaceChildren();
-  window.scrollTo(0, 0);
   switch (S.view) {
     case 'home': renderHome(app); break;
     case 'create': renderCreate(app); break;
@@ -437,6 +440,8 @@ function render() {
     case 'admin': renderAdmin(app); break;
     default: renderNoEncontrado(app);
   }
+  S._vistaRender = claveVista;
+  window.scrollTo(0, mismaVista ? y : 0);
 }
 
 function cabecera(accion) {
@@ -526,8 +531,8 @@ function renderCreate(app) {
   } else {
     contenido.append(
       campo('Participantes (uno por línea)', el('textarea', { class: INPUT + ' min-h-[120px]', id: 'f-participantes', placeholder: 'Ana Ruiz\nLuis Gómez\nMarta Serrano', value: d.participantes }), 'Puedes añadir más luego desde el centro de control.'),
-      campo('PIN de organizador (4 a 8 cifras)', el('input', { class: INPUT, id: 'f-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: '••••', value: d.pin }), 'Lo pediremos para entrar en el centro de control. No lo compartas.'),
-      campo('Repite el PIN', el('input', { class: INPUT, id: 'f-pin2', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: '••••', value: d.pin2 })),
+      campo('PIN de organizador (6 a 12 cifras)', el('input', { class: INPUT, id: 'f-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 12, placeholder: '••••••', value: d.pin }), 'Lo pediremos para entrar en el centro de control. No lo compartas.'),
+      campo('Repite el PIN', el('input', { class: INPUT, id: 'f-pin2', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 12, placeholder: '••••••', value: d.pin2 })),
     );
   }
 
@@ -615,7 +620,7 @@ function leerPaso(c, validar = false) {
   } else {
     d.participantes = v('f-participantes'); d.pin = v('f-pin'); d.pin2 = v('f-pin2');
     if (!validar) return true;
-    if (!/^\d{4,8}$/.test(d.pin)) { c.error = 'El PIN debe tener entre 4 y 8 cifras.'; return false; }
+    if (!/^\d{6,12}$/.test(d.pin)) { c.error = 'El PIN debe tener entre 6 y 12 cifras.'; return false; }
     if (d.pin !== d.pin2) { c.error = 'Los dos PIN no coinciden.'; return false; }
   }
   return true;
@@ -658,6 +663,7 @@ function bloqueEnlace(label, desc, url, destacar) {
     el('p', { class: 'mt-0.5 text-xs leading-relaxed text-stone-500' }, desc),
     el('div', { class: 'mt-2 flex items-center gap-2' },
       el('code', { class: 'min-w-0 flex-1 truncate rounded-lg bg-stone-100 px-2 py-2 text-[11px] text-stone-700' }, url),
+      el('a', { class: 'inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-50', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Abrir ' + label }, icon('eye', 'h-4 w-4'), 'Abrir'),
       el('button', { type: 'button', class: 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ' + (destacar ? 'bg-emerald-600 text-white' : 'border border-stone-300 text-stone-700'), 'aria-label': 'Copiar ' + label, onclick: () => copiar(url, 'Enlace copiado') }, icon('copy', 'h-4 w-4')),
     ),
   );
@@ -1017,7 +1023,7 @@ function renderPin(app) {
               const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
               const input = el('input', {
                 class: INPUT + ' mt-4 text-center text-2xl tracking-[0.35em] tabular-nums', id: 'pin', type: 'password',
-                inputmode: 'numeric', autocomplete: 'off', maxlength: 8, 'aria-label': 'PIN de organizador', placeholder: '••••',
+                inputmode: 'numeric', autocomplete: 'off', maxlength: 12, 'aria-label': 'PIN de organizador', placeholder: '••••••',
               });
               const form = el('form', {
                 class: 'mt-3', novalidate: true,
@@ -1025,7 +1031,7 @@ function renderPin(app) {
                   e.preventDefault();
                   err.classList.add('hidden');
                   const pin = input.value.trim();
-                  if (!/^\d{4,8}$/.test(pin)) { err.textContent = 'El PIN tiene entre 4 y 8 cifras.'; err.classList.remove('hidden'); return; }
+                  if (!/^\d{6,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
                   const btn = form.querySelector('button[type=submit]');
                   btn.disabled = true; btn.textContent = 'Comprobando…';
                   let r;
@@ -1113,12 +1119,10 @@ function renderOrg(app) {
     el('div', { class: 'mt-4 flex flex-col gap-2' },
       el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: copiarResumen }, icon('share', 'h-4 w-4'), 'Copiar resumen para WhatsApp'),
       b.token_grupo ? el('button', { type: 'button', class: BTN_SECONDARY + ' w-full', onclick: () => copiar(location.origin + '/?b=' + b.token_grupo, 'Enlace del grupo copiado.') }, icon('link', 'h-4 w-4'), 'Copiar enlace del grupo') : null,
+      b.token_grupo ? el('a', { class: BTN_SECONDARY + ' w-full', href: '/?b=' + encodeURIComponent(b.token_grupo), target: '_blank', rel: 'noopener' }, icon('eye', 'h-4 w-4'), 'Ver como participante') : null,
       el('div', { class: 'grid grid-cols-2 gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), 'Añadir personas'),
         el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirEditarBote }, icon('edit', 'h-4 w-4'), 'Editar bote'),
-      ),
-      el('div', { class: 'flex justify-center' },
-        b.token_grupo ? el('a', { class: BTN_GHOST + ' text-xs', href: '/?b=' + encodeURIComponent(b.token_grupo), target: '_blank', rel: 'noopener' }, icon('eye', 'h-4 w-4'), 'Ver como participante') : null,
       ),
     ),
   );
@@ -1227,10 +1231,10 @@ function filaOrg(x) {
       x.estado === 'en_revision'
         ? el('button', { type: 'button', class: 'inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => confirmarPago(x) }, icon('check', 'h-4 w-4'), 'Confirmar')
         : null,
-      el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1 text-xs', onclick: () => abrirEditarParticipante(x) }, icon('edit', 'h-4 w-4'), 'Editar'),
       x.estado === 'en_revision'
-        ? el('button', { type: 'button', class: BTN_GHOST + ' text-xs text-amber-800', onclick: () => rechazarPago(x) }, 'Rechazar')
+        ? el('button', { type: 'button', class: BTN_WARN + ' flex-1', onclick: () => rechazarPago(x) }, icon('x', 'h-4 w-4'), 'Rechazar')
         : null,
+      el('button', { type: 'button', class: BTN_SECONDARY + ' ' + (x.estado === 'en_revision' ? 'w-full text-xs' : 'flex-1 text-xs'), onclick: () => abrirEditarParticipante(x) }, icon('edit', 'h-4 w-4'), 'Editar'),
     ),
   );
 }
@@ -1387,7 +1391,7 @@ function abrirEditarBote() {
       campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
       campo('Concepto del pago', el('input', { class: INPUT, id: 'b-concepto', maxlength: 80, placeholder: 'Si lo dejas vacío, se usa el título', value: b.concepto })),
       campo('Enlace de pago', el('input', { class: INPUT, id: 'b-enlace', type: 'url', maxlength: 500, placeholder: 'https://…', value: b.enlace_pago })),
-      campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, El PIN anterior deja de funcionar.'),
+      campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 12, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, El PIN anterior deja de funcionar.'),
       err,
       el('div', { class: 'flex gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
@@ -1410,7 +1414,7 @@ function abrirEditarBote() {
       if (!cuotaBloqueada && (!Number.isFinite(cuota) || cuota < 1)) { err.textContent = 'La cuota debe ser al menos 1 €.'; err.classList.remove('hidden'); return; }
       if (!plazo || !Number.isFinite(Date.parse(plazo))) { err.textContent = 'La fecha límite no es válida.'; err.classList.remove('hidden'); return; }
       if (Date.parse(plazo) > Date.now() + 30 * 86400000) { err.textContent = 'El plazo máximo es de 30 días.'; err.classList.remove('hidden'); return; }
-      if (pin && !/^\d{4,8}$/.test(pin)) { err.textContent = 'El PIN debe tener entre 4 y 8 cifras.'; err.classList.remove('hidden'); return; }
+      if (pin && !/^\d{6,12}$/.test(pin)) { err.textContent = 'El PIN debe tener entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
       const body = {
         titulo, descripcion: document.getElementById('b-desc').value.trim(),
         ...(cuotaBloqueada ? {} : { cuota_centavos: Math.round(cuota * 100) }),
@@ -1705,7 +1709,8 @@ function adminRegenerarEnlace(b) {
             p2.append(
               el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Cópialo y entrégalo a quien organice el bote. No se volverá a mostrar.'),
               el('code', { class: 'mt-3 block break-all rounded-xl bg-stone-100 px-3 py-2 text-[11px] text-stone-700' }, url),
-              el('button', { type: 'button', class: BTN_PRIMARY + ' mt-3 w-full', onclick: () => copiar(url, 'Enlace copiado') }, icon('copy', 'h-4 w-4'), 'Copiar enlace'),
+              el('a', { class: BTN_SECONDARY + ' mt-3 w-full', href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('eye', 'h-4 w-4'), 'Abrir enlace'),
+              el('button', { type: 'button', class: BTN_PRIMARY + ' mt-2 w-full', onclick: () => copiar(url, 'Enlace copiado') }, icon('copy', 'h-4 w-4'), 'Copiar enlace'),
               el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: () => { cerrarModal(); cargarAdmin(); } }, 'Cerrar'),
             );
           });

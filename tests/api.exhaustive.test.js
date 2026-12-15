@@ -41,7 +41,7 @@ const boteInput = (extra = {}) => ({
   plazo: new Date(Date.now() + 3 * 86400000).toISOString(),
   bizum: '600 123 456',
   enlace_pago: 'https://example.com/pagar',
-  pin: '1234',
+  pin: '123456',
   participantes: ['Ana', 'Luis', 'Marta'],
   ...extra,
 });
@@ -49,7 +49,7 @@ const boteInput = (extra = {}) => ({
 async function createWithOrg(call, extra = {}) {
   const r = await call('/api/botes', { method: 'POST', body: boteInput(extra) });
   assert.equal(r.status, 201, JSON.stringify(r.json));
-  const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '1234' } });
+  const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '123456' } });
   assert.equal(login.status, 200);
   const cookie = login.headers.get('set-cookie').split(';')[0];
   return { grupo: r.json.token_grupo, org: r.json.token_organizador, cookie, id: r.json.id };
@@ -259,7 +259,8 @@ test('exhaustivo organizador: editar y validar el bote (campos, enlaces peligros
       [{ organizador: 'o'.repeat(61) }, 'organizador'],
       [{ concepto: 'c'.repeat(81) }, 'concepto'],
       [{ pin: '123' }, 'pin'],
-      [{ pin: '123456789' }, 'pin'],
+      [{ pin: '12345' }, 'pin'],
+      [{ pin: '1234567890123' }, 'pin'],
       [{ pin: 'abcd' }, 'pin'],
     ];
     for (const [body, campo] of malos) {
@@ -280,7 +281,7 @@ test('exhaustivo organizador: editar y validar el bote (campos, enlaces peligros
     // cambio de PIN invalida el anterior y reinicia bloqueo
     const pin = await call('/api/org/bote', { method: 'PATCH', body: { pin: '87654321' }, cookie });
     assert.equal(pin.status, 200);
-    const viejo = await call('/api/org/sesion', { method: 'POST', body: { token: grupo, pin: '1234' } });
+    const viejo = await call('/api/org/sesion', { method: 'POST', body: { token: grupo, pin: '123456' } });
     assert.equal(viejo.status, 401);
     // cambiar la cuota sin pagos se refleja en el dinero del panel
     const cuota = await call('/api/org/bote', { method: 'PATCH', body: { cuota_centavos: 2000 }, cookie });
@@ -344,7 +345,7 @@ test('exhaustivo organizador: borrar el bote y comprobar que todo muere (tokens,
     // la cookie de sesión ya no vale
     assert.equal((await call('/api/org/bote', { cookie })).status, 401);
     // el login con PIN tampoco (el bote ya no existe)
-    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: grupo, pin: '1234' } })).status, 401);
+    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: grupo, pin: '123456' } })).status, 401);
     // el admin ya no lo lista
     const ac = await adminCookie(call);
     const lista = await call('/api/admin/botes', { cookie: ac });
@@ -497,7 +498,7 @@ test('exhaustivo errores: sesión caducada se rechaza y se limpia', async () => 
     assert.equal((await call('/api/org/bote', { cookie })).status, 401);
     // el login de nuevo funciona y crea una sesión nueva
     const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) });
-    const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '1234' } });
+    const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '123456' } });
     assert.equal(login.status, 200);
   } finally { await close(); }
 });

@@ -135,7 +135,7 @@ try {
       body: JSON.stringify({
         titulo: 'Bote con enlace', descripcion: '', cuota_centavos: 1000,
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: 'https://example.com/pagar', pin: '1234', participantes: ['Ana'],
+        bizum: '600 123 456', enlace_pago: 'https://example.com/pagar', pin: '123456', participantes: ['Ana'],
       }),
     });
     assert.equal(r.status, 201);
@@ -164,10 +164,10 @@ try {
   await check('PIN incorrecto muestra intentos restantes y PIN correcto entra', async () => {
     await page.goto(urlOrg, { waitUntil: 'networkidle' });
     await page.waitForSelector('#pin');
-    await page.fill('#pin', '9999');
+    await page.fill('#pin', '999999');
     await page.getByRole('button', { name: 'Entrar' }).click();
     await page.waitForSelector('text=PIN incorrecto');
-    await page.fill('#pin', '1234');
+    await page.fill('#pin', '123456');
     await page.getByRole('button', { name: 'Entrar' }).click();
     await page.waitForSelector('text=Copiar resumen para WhatsApp');
     assert.match(await page.locator('main').innerText(), /Verificado/);
@@ -233,13 +233,18 @@ try {
     await p2.fill('#f-concepto', 'Cena fin de año');
     await p2.getByRole('button', { name: 'Siguiente' }).click();
     await p2.fill('#f-participantes', 'Ana\nLuis\nAna');
-    await p2.fill('#f-pin', '4321');
-    await p2.fill('#f-pin2', '4321');
+    await p2.fill('#f-pin', '432156');
+    await p2.fill('#f-pin2', '432156');
     await p2.getByRole('button', { name: 'Crear bote' }).click();
     await p2.waitForSelector('text=Guarda estos dos enlaces');
     const txt = await p2.locator('main').innerText();
     assert.match(txt, /Enlace para el grupo/);
     assert.match(txt, /Enlace de organizador/);
+    // los dos enlaces se pueden abrir directamente desde la pantalla de creado
+    assert.equal(await p2.getByRole('link', { name: 'Abrir Enlace para el grupo' }).count(), 1);
+    assert.equal(await p2.getByRole('link', { name: 'Abrir Enlace de organizador (secreto)' }).count(), 1);
+    const hrefOrg = await p2.getByRole('link', { name: 'Abrir Enlace de organizador (secreto)' }).getAttribute('href');
+    assert.match(hrefOrg, /\?o=/);
     await p2.getByRole('button', { name: 'Ir al bote' }).click();
     await p2.waitForSelector('h1:has-text("Cena de fin de año")');
     const txtPub = await p2.locator('main').innerText();

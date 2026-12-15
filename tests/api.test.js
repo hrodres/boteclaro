@@ -34,7 +34,7 @@ const boteInput = (extra = {}) => ({
   plazo: new Date(Date.now() + 3 * 86400000).toISOString(),
   bizum: '600 123 456',
   enlace_pago: 'https://example.com/pagar',
-  pin: '1234',
+  pin: '123456',
   participantes: ['Ana', 'Luis', 'Marta'],
   ...extra,
 });
@@ -44,7 +44,7 @@ async function createWithOrg(call, extra = {}) {
   assert.equal(r.status, 201, JSON.stringify(r.json));
   const login = await call('/api/org/sesion', {
     method: 'POST',
-    body: { token: r.json.token_organizador, pin: '1234' },
+    body: { token: r.json.token_organizador, pin: '123456' },
   });
   assert.equal(login.status, 200);
   const cookie = login.headers.get('set-cookie').split(';')[0];
@@ -150,14 +150,14 @@ test('PIN: 5 fallos bloquean 15 minutos; el acierto reinicia', async () => {
   try {
     const { org } = await createWithOrg(call);
     for (let i = 0; i < 4; i++) {
-      const r = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '0000' } });
+      const r = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '000000' } });
       assert.equal(r.status, 401);
       assert.equal(r.json.intentos_restantes, 4 - i);
     }
-    const quinta = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '0000' } });
+    const quinta = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '000000' } });
     assert.equal(quinta.status, 401);
     assert.ok(quinta.json.minutos >= 14);
-    const bloqueado = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '1234' } });
+    const bloqueado = await call('/api/org/sesion', { method: 'POST', body: { token: org, pin: '123456' } });
     assert.equal(bloqueado.status, 429);
     assert.equal(bloqueado.json.error, 'bloqueado');
   } finally { await close(); }
@@ -345,9 +345,9 @@ test('admin: sin configurar no deja entrar; con contraseña lista, borra y regen
     assert.equal(regen.status, 200);
     assert.ok(regen.json.token_organizador);
     const id1 = lista.json.botes.find((b) => b.titulo === 'Bote uno').id;
-    const viejo = await call('/api/org/sesion', { method: 'POST', body: { token: b1.org, pin: '1234' } });
+    const viejo = await call('/api/org/sesion', { method: 'POST', body: { token: b1.org, pin: '123456' } });
     assert.equal(viejo.status, 401);
-    const nuevo = await call('/api/org/sesion', { method: 'POST', body: { token: regen.json.token_organizador, pin: '1234' } });
+    const nuevo = await call('/api/org/sesion', { method: 'POST', body: { token: regen.json.token_organizador, pin: '123456' } });
     assert.equal(nuevo.status, 200);
 
     // reset PIN: PIN nuevo de 6 cifras, el viejo no vale
@@ -475,7 +475,7 @@ test('autoapuntado: crea participante, rechaza duplicados y respeta el tope de 5
     const pub = await call(`/api/bote/${grupo}`);
     assert.equal(pub.json.counts.total, 50);
     // se apuntó queda en auditoría y el panel lo ve
-    const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '1234' } });
+    const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '123456' } });
     const cookie = login.headers.get('set-cookie').split(';')[0];
     const org = await call('/api/org/bote', { cookie });
     assert.ok(org.json.auditoria.some((x) => x.accion === 'participante_apuntado' && /Núria/.test(x.detalle)));
@@ -524,9 +524,9 @@ test('límite por IP: login de organizador devuelve 429 aunque el PIN sea correc
     const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) });
     assert.equal(r.status, 201);
     const tok = r.json.token_organizador;
-    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '0000' } })).status, 401);
-    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '0000' } })).status, 401);
-    const loginCortado = await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '1234' } });
+    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '000000' } })).status, 401);
+    assert.equal((await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '000000' } })).status, 401);
+    const loginCortado = await call('/api/org/sesion', { method: 'POST', body: { token: tok, pin: '123456' } });
     assert.equal(loginCortado.status, 429);
     assert.equal(loginCortado.json.error, 'rate_limit');
   } finally { await close(); }
@@ -582,7 +582,7 @@ test('límite por IP: sesión de admin u organizador no se limita', async () => 
     assert.equal(tras.json.participantes.find((x) => x.id === p2).estado, 'pendiente');
 
     // con cookie de organizador, el mismo aviso pasa
-    const loginOrg = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '1234' } });
+    const loginOrg = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '123456' } });
     const cookieOrg = loginOrg.headers.get('set-cookie').split(';')[0];
     const conOrg = await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: p2, metodo: 'bizum' }, cookie: cookieOrg });
     assert.equal(conOrg.status, 200);

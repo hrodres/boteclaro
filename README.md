@@ -84,7 +84,7 @@ Al primer arranque sobre una base vacía se crea el bote de demostración
 (también salen en el log):
 
 - Participantes: `http://localhost:8090/?b=<token>`
-- Organizador: `http://localhost:8090/?o=<token>` — PIN `1234`
+- Organizador: `http://localhost:8090/?o=<token>` — PIN `123456`
 
 ### Docker
 
@@ -123,7 +123,7 @@ tu red sin HTTPS).
 - **Dos tokens por bote**: el del grupo (para ver y avisar) y el secreto de
   organizador (para el centro de control). 128 bits aleatorios; el de grupo se
   guarda con SHA-256 y el de organizador solo como hash.
-- **PIN de organizador**: 4–8 cifras, `scrypt` con sal, contador de intentos y
+- **PIN de organizador**: 6–12 cifras, `scrypt` con sal, contador de intentos y
   bloqueo de 15 minutos tras 5 fallos, en tabla. La sesión es una cookie
   `HttpOnly` `SameSite=Strict` de 12 h que se obtiene al validar el PIN.
 - **Separación de roles**: con el token de grupo no se puede verificar, editar

@@ -53,7 +53,7 @@ async function apiCreate(extra = {}) {
       plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
       bizum: '600 000 000',
       enlace_pago: '',
-      pin: '1234',
+      pin: '123456',
       participantes: ['Ana', 'Luis'],
       ...extra,
     }),
@@ -150,9 +150,9 @@ try {
       await page.getByRole('button', { name: 'Siguiente' }).click();
       // paso 3: PIN inválido y no coinciden
       await page.getByRole('button', { name: 'Crear bote' }).click();
-      await page.waitForSelector('[role=alert]:has-text("El PIN debe tener entre 4 y 8 cifras.")');
-      await page.fill('#f-pin', '1234');
-      await page.fill('#f-pin2', '12345');
+      await page.waitForSelector('[role=alert]:has-text("El PIN debe tener entre 6 y 12 cifras.")');
+      await page.fill('#f-pin', '123456');
+      await page.fill('#f-pin2', '1234567');
       await page.getByRole('button', { name: 'Crear bote' }).click();
       await page.waitForSelector('[role=alert]:has-text("Los dos PIN no coinciden.")');
       // atrás conserva lo escrito
@@ -173,8 +173,8 @@ try {
       await page.getByRole('button', { name: 'Siguiente' }).click();
       await page.getByRole('button', { name: 'Siguiente' }).click();
       await page.fill('#f-participantes', 'Ana');
-      await page.fill('#f-pin', '4321');
-      await page.fill('#f-pin2', '4321');
+      await page.fill('#f-pin', '432156');
+      await page.fill('#f-pin2', '432156');
       await page.route('**/api/botes', (r) => r.abort());
       await page.getByRole('button', { name: 'Crear bote' }).click();
       await page.waitForSelector('[role=alert]:has-text("Sin conexión con el servidor. No se ha creado nada.")');
@@ -255,17 +255,17 @@ try {
       await page.waitForSelector('#pin');
       await page.fill('#pin', '12');
       await page.getByRole('button', { name: 'Entrar' }).click();
-      await page.waitForSelector('[role=alert]:has-text("El PIN tiene entre 4 y 8 cifras.")');
+      await page.waitForSelector('[role=alert]:has-text("El PIN tiene entre 6 y 12 cifras.")');
       for (let i = 1; i <= 4; i++) {
-        await page.fill('#pin', '0000');
+        await page.fill('#pin', '000000');
         await page.getByRole('button', { name: 'Entrar' }).click();
         await page.waitForSelector(`[role=alert]:has-text("Te quedan ${5 - i} intentos")`);
       }
-      await page.fill('#pin', '0000');
+      await page.fill('#pin', '000000');
       await page.getByRole('button', { name: 'Entrar' }).click();
       await page.waitForSelector('[role=alert]:has-text("Demasiados intentos. Prueba de nuevo en 15 minutos.")');
       // ni siquiera el PIN bueno entra mientras está bloqueado
-      await page.fill('#pin', '1234');
+      await page.fill('#pin', '123456');
       await page.getByRole('button', { name: 'Entrar' }).click();
       await page.waitForSelector('[role=alert]:has-text("Demasiados intentos")');
       assert.equal(await page.locator('text=Centro de control').count() > 0, true);
@@ -280,7 +280,7 @@ try {
     const { ctx, page, errores } = await newPage();
     try {
       await page.goto(orgUrl, { waitUntil: 'networkidle' });
-      await page.fill('#pin', '1234');
+      await page.fill('#pin', '123456');
       await page.getByRole('button', { name: 'Entrar' }).click();
       await page.waitForSelector('text=Centro de control');
       const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -300,7 +300,7 @@ try {
       await page.fill('#b-cuota', '10');
       await page.fill('#b-pin', 'abc');
       await page.getByRole('button', { name: 'Guardar cambios' }).click();
-      await page.waitForSelector('[role=alert]:has-text("El PIN debe tener entre 4 y 8 cifras.")');
+      await page.waitForSelector('[role=alert]:has-text("El PIN debe tener entre 6 y 12 cifras.")');
       // plazo pasado: el servidor lo rechaza y la UI muestra su mensaje
       await page.fill('#b-pin', '');
       await page.fill('#b-plazo', '2020-01-01T10:00');
@@ -323,7 +323,7 @@ try {
     const { ctx, page } = await newPage();
     try {
       await page.goto(orgUrl, { waitUntil: 'networkidle' });
-      await page.fill('#pin', '1234');
+      await page.fill('#pin', '123456');
       await page.getByRole('button', { name: 'Entrar' }).click();
       await page.waitForSelector('text=Centro de control');
       // añadir: vacío
@@ -385,7 +385,7 @@ try {
     const { ctx, page } = await newPage();
     try {
       await page.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
-      await page.fill('#pin', '1234');
+      await page.fill('#pin', '123456');
       await page.getByRole('button', { name: 'Entrar' }).click();
       await page.waitForSelector('text=Centro de control');
       await page.getByRole('button', { name: 'Editar bote' }).click();

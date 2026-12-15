@@ -8,7 +8,7 @@ export function seedDemo(db, { now = new Date() } = {}) {
   const id = newToken();
   const tokenGrupo = newToken();
   const tokenOrg = newToken();
-  const { hash, salt } = hashPin('1234');
+  const { hash, salt } = hashPin('123456');
   const t = (msAgo) => new Date(now.getTime() - msAgo).toISOString();
   const HORA = 3600 * 1000;
   const DIA = 24 * HORA;
