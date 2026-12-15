@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/server.js';
 
-async function start() {
+async function start(opts = {}) {
   const db = openDb(':memory:');
-  const app = createApp({ db, publicDir: null });
+  const app = createApp({ db, publicDir: null, ...opts });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const port = app.address().port;
   const base = `http://127.0.0.1:${port}`;
@@ -270,5 +270,98 @@ test('validación de entradas', async () => {
     assert.equal(enlace.status, 400);
     const plazo = await call('/api/botes', { method: 'POST', body: boteInput({ plazo: 'ayer' }) });
     assert.equal(plazo.status, 400);
+  } finally { await close(); }
+});
+
+
+test('el plazo máximo es de 30 días al crear y al editar', async () => {
+  const { call, close } = await start();
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput({ plazo: new Date(Date.now() + 31 * 86400000).toISOString() }) });
+    assert.equal(r.status, 400);
+    assert.deepEqual(r.json.campos, ['plazo']);
+    const borde = await call('/api/botes', { method: 'POST', body: boteInput({ plazo: new Date(Date.now() + 29 * 86400000).toISOString() }) });
+    assert.equal(borde.status, 201);
+    const { cookie } = await createWithOrg(call);
+    const p = await call('/api/org/bote', { method: 'PATCH', cookie, body: { plazo: new Date(Date.now() + 45 * 86400000).toISOString() } });
+    assert.equal(p.status, 400);
+    assert.deepEqual(p.json.campos, ['plazo']);
+    const ok = await call('/api/org/bote', { method: 'PATCH', cookie, body: { plazo: new Date(Date.now() + 10 * 86400000).toISOString() } });
+    assert.equal(ok.status, 200);
+  } finally { await close(); }
+});
+
+test('admin: sin configurar no deja entrar; con contraseña lista, borra y regenera', async () => {
+  const off = await start();
+  try {
+    const r = await off.call('/api/admin/sesion', { method: 'POST', body: { password: 'loquesea123' } });
+    assert.equal(r.status, 503);
+    assert.equal(r.json.error, 'admin_no_configurado');
+    assert.equal((await off.call('/api/admin/botes')).status, 503);
+  } finally { await off.close(); }
+
+  const { call, close } = await start({ adminPassword: 'clave-admin-123' });
+  try {
+    const b1 = await createWithOrg(call, { titulo: 'Bote uno' });
+    const b2 = await createWithOrg(call, { titulo: 'Bote dos' });
+    // sin sesión no se ve nada
+    assert.equal((await call('/api/admin/botes')).status, 401);
+    assert.equal((await call(`/api/admin/botes/${b1.org}`, { method: 'DELETE' })).status, 401);
+    // contraseña incorrecta cuenta intentos
+    const mal = await call('/api/admin/sesion', { method: 'POST', body: { password: 'otra' } });
+    assert.equal(mal.status, 401);
+    assert.equal(mal.json.intentos_restantes, 4);
+    // login correcto
+    const login = await call('/api/admin/sesion', { method: 'POST', body: { password: 'clave-admin-123' } });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    assert.match(login.headers.get('set-cookie'), /HttpOnly/);
+    const lista = await call('/api/admin/botes', { cookie });
+    assert.equal(lista.status, 200);
+    assert.deepEqual(lista.json.botes.map((b) => b.titulo).sort(), ['Bote dos', 'Bote uno']);
+
+    // regenerar enlace: el anterior deja de valer y el nuevo entra con su PIN
+    const regen = await call(`/api/admin/botes/${b1.grupo && (await call('/api/bote/' + b1.grupo)).json ? lista.json.botes.find((b) => b.titulo === 'Bote uno').id : ''}/regenerar-enlace`, { method: 'POST', cookie });
+    assert.equal(regen.status, 200);
+    assert.ok(regen.json.token_organizador);
+    const id1 = lista.json.botes.find((b) => b.titulo === 'Bote uno').id;
+    const viejo = await call('/api/org/sesion', { method: 'POST', body: { token: b1.org, pin: '1234' } });
+    assert.equal(viejo.status, 401);
+    const nuevo = await call('/api/org/sesion', { method: 'POST', body: { token: regen.json.token_organizador, pin: '1234' } });
+    assert.equal(nuevo.status, 200);
+
+    // reset PIN: PIN nuevo de 6 cifras, el viejo no vale
+    const rp = await call(`/api/admin/botes/${id1}/reset-pin`, { method: 'POST', cookie });
+    assert.equal(rp.status, 200);
+    assert.match(rp.json.pin, /^\d{6}$/);
+    const conNuevo = await call('/api/org/sesion', { method: 'POST', body: { token: regen.json.token_organizador, pin: rp.json.pin } });
+    assert.equal(conNuevo.status, 200);
+
+    // borrar bote
+    const del = await call(`/api/admin/botes/${id1}`, { method: 'DELETE', cookie });
+    assert.equal(del.status, 200);
+    const lista2 = await call('/api/admin/botes', { cookie });
+    assert.deepEqual(lista2.json.botes.map((b) => b.titulo), ['Bote dos']);
+
+    // los cambios de admin quedan en la auditoría del bote borrado no aplica; pero en b2 creamos y comprobamos que el acceso admin por cookie caduca al salir
+    const salir = await call('/api/admin/salir', { method: 'POST', cookie });
+    assert.equal(salir.status, 200);
+    assert.equal((await call('/api/admin/botes', { cookie })).status, 401);
+  } finally { await close(); }
+});
+
+test('admin: 5 fallos bloquean la contraseña', async () => {
+  const { call, close } = await start({ adminPassword: 'clave-admin-123' });
+  try {
+    for (let i = 0; i < 4; i++) {
+      const r = await call('/api/admin/sesion', { method: 'POST', body: { password: 'mala' } });
+      assert.equal(r.json.intentos_restantes, 4 - i);
+    }
+    const q = await call('/api/admin/sesion', { method: 'POST', body: { password: 'mala' } });
+    assert.equal(q.json.error, 'credenciales');
+    assert.ok(q.json.minutos >= 14);
+    const bloqueado = await call('/api/admin/sesion', { method: 'POST', body: { password: 'clave-admin-123' } });
+    assert.equal(bloqueado.status, 429);
+    assert.equal(bloqueado.json.error, 'bloqueado');
   } finally { await close(); }
 });

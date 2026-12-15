@@ -30,8 +30,10 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 
 **Vista participante** (`/?b=<token>`, pensada para móvil)
 
-- Título, descripción, cuota por persona y cuenta atrás en días, horas y minutos.
-  Naranja si queda menos de 24 h, roja si venció.
+- Título, descripción, cuota por persona y cuenta atrás en días, horas, minutos
+  y segundos. Naranja si queda menos de 24 h, roja si venció.
+- El plazo máximo es de 30 días desde que se crea el bote (se valida también al
+  editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado.
 - Teléfono para Bizum con botón de copiar, enlace de pago opcional y QR. Si no
   hay enlace, el QR muestra número, importe y concepto y avisa de que no abre Bizum.
@@ -78,12 +80,30 @@ Al primer arranque sobre una base vacía se crea el bote de demostración
 ### Docker
 
 ```bash
-docker compose up -d --build
+ADMIN_PASSWORD='algo-largo-y-secreto' docker compose up -d --build
 ```
 
 Un solo contenedor, puerto 8090, datos en `./data:/data`. El
 `docker-compose.yml` del repo es de ejemplo: cambia el puerto o el volumen si te
 hace falta. Para HTTPS, pon `COOKIE_SECURE=1` en el entorno del contenedor.
+
+### Admin (`/admin`)
+
+Opcional. Se activa con la variable de entorno `ADMIN_PASSWORD` (8 caracteres o
+más); sin ella `/admin` responde «Admin desactivado». El panel muestra todos los
+botes y permite:
+
+- borrar un bote (con confirmación),
+- **regenerar el enlace de organizador** (el anterior deja de valer y se cierran
+  sus sesiones),
+- **resetear el PIN** de organizador (se genera uno nuevo de 6 cifras),
+- ver el título, la cuota, el progreso y el plazo de cada bote.
+
+La contraseña se compara en tiempo constante, hay bloqueo de 15 minutos tras 5
+fallos y la sesión es una cookie `HttpOnly` de 12 h. Cada acción de admin queda
+en el historial del bote con autor «admin». El admin puede ver notas privadas de
+cualquier bote: es la puerta que abre todo, protégelo (y no lo expongas fuera de
+tu red sin HTTPS).
 
 ## Cómo funciona
 
@@ -152,12 +172,13 @@ CHROME_PATH=/ruta/a/chrome npm run test:ui
 
 ## Limitaciones
 
-- No hay cuentas: el enlace de organizador es la credencial; si se pierde, no se
-  recupera desde la app.
-- No hay correo ni notificaciones.
+- No hay cuentas ni correo: el enlace de organizador es la credencial. Si se
+  pierde o se olvida el PIN, lo resuelve el administrador de la instalación
+  (ver Admin más abajo).
 - Sin tiempo real: hasta 30 s de retraso.
 - Sin importes parciales ni pagos conjuntos: la cuota es por persona.
-- Sin panel de administración ni límite de peticiones por IP.
+- Sin autoapuntado: la lista la crea el organizador.
+- Sin límite de peticiones por IP.
 - Sin HTTPS incluido: ponlo detrás de un proxy o túnel si lo sacas de tu red.
 
 ## Licencia

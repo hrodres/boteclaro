@@ -1,14 +1,19 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { openDb, sha256, newToken, hashPin, verifyPin } from './db.js';
 import { seedDemo } from './seed.js';
 
 const COOKIE = 'bc_sesion';
+const COOKIE_ADMIN = 'bc_admin';
 const MAX_BODY = 64 * 1024;
 const PIN_MAX_INTENTOS = 5;
 const PIN_BLOQUEO_MS = 15 * 60 * 1000;
 const SESION_MS = 12 * 60 * 60 * 1000;
+const MAX_PLAZO_MS = 30 * 24 * 60 * 60 * 1000;
+const ADMIN_MAX_INTENTOS = 5;
+const ADMIN_BLOQUEO_MS = 15 * 60 * 1000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -137,7 +142,8 @@ function counts(rows) {
   return c;
 }
 
-export function createApp({ db, publicDir }) {
+export function createApp({ db, publicDir, adminPassword = '' }) {
+  const adminFails = { intentos: 0, hasta: 0 };
   const stmt = {
     boteByGrupo: db.prepare('SELECT * FROM botes WHERE token_grupo_hash = ? AND borrado_en IS NULL'),
     boteByOrg: db.prepare('SELECT * FROM botes WHERE token_org_hash = ? AND borrado_en IS NULL'),
@@ -149,6 +155,8 @@ export function createApp({ db, publicDir }) {
       'SELECT * FROM participantes WHERE id = ? AND bote_id = ? AND eliminado_en IS NULL'
     ),
     sesion: db.prepare('SELECT * FROM sesiones WHERE token_hash = ?'),
+    adminSesion: db.prepare('SELECT * FROM admin_sesiones WHERE token_hash = ?'),
+    botesTodos: db.prepare('SELECT * FROM botes WHERE borrado_en IS NULL ORDER BY creado_en DESC'),
     audit: db.prepare(
       'SELECT id, participante_id, accion, detalle, autor, creado_en FROM auditoria WHERE bote_id = ? ORDER BY creado_en DESC, id DESC'
     ),
@@ -163,6 +171,40 @@ export function createApp({ db, publicDir }) {
     const bote = stmt.boteById.get(s.bote_id);
     if (!bote) { fail(res, 401, 'sesion'); return null; }
     return { bote, sesion: s };
+  }
+
+  function adminConfigured() {
+    return typeof adminPassword === 'string' && adminPassword.length >= 8;
+  }
+
+  function checkAdminPassword(pw) {
+    if (typeof pw !== 'string') return false;
+    const a = crypto.createHash('sha256').update(pw).digest();
+    const b = crypto.createHash('sha256').update(adminPassword).digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+
+  function loadAdmin(req, res) {
+    if (!adminConfigured()) { fail(res, 503, 'admin_no_configurado'); return false; }
+    const token = parseCookies(req)[COOKIE_ADMIN];
+    if (!token) { fail(res, 401, 'sesion'); return false; }
+    const s = stmt.adminSesion.get(sha256(token));
+    if (!s || s.expira_en <= nowIso()) { fail(res, 401, 'sesion'); return false; }
+    return true;
+  }
+
+  function adminBoteSummary(bote) {
+    const rows = stmt.participantes.all(bote.id);
+    return {
+      id: bote.id,
+      titulo: bote.titulo,
+      cuota_centavos: bote.cuota_centavos,
+      plazo: bote.plazo,
+      creado_en: bote.creado_en,
+      es_demo: !!bote.es_demo,
+      token_grupo: bote.token_grupo,
+      counts: counts(rows),
+    };
   }
 
   function orgPayload(bote) {
@@ -301,6 +343,7 @@ export function createApp({ db, publicDir }) {
       const { out, errores } = normalizeBoteInput(body, { requireAll: true });
       if (errores.length) return fail(res, 400, 'validacion', { campos: errores });
       if (Date.parse(out.plazo) <= Date.now()) return fail(res, 400, 'validacion', { campos: ['plazo'] });
+      if (Date.parse(out.plazo) > Date.now() + MAX_PLAZO_MS) return fail(res, 400, 'validacion', { campos: ['plazo'], mensaje: 'El plazo máximo es de 30 días.' });
       const b = createBote(out);
       let participantes = [];
       if (Array.isArray(body.participantes)) {
@@ -411,6 +454,78 @@ export function createApp({ db, publicDir }) {
       return send(res, 200, { ok: true }, { 'Set-Cookie': `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` });
     }
 
+    // ---- Admin ----
+    if (pathname === '/api/admin/sesion' && method === 'POST') {
+      if (!adminConfigured()) return fail(res, 503, 'admin_no_configurado');
+      const now = Date.now();
+      if (adminFails.hasta > now) {
+        return fail(res, 429, 'bloqueado', { minutos: Math.ceil((adminFails.hasta - now) / 60000) });
+      }
+      const body = await readBody(req);
+      if (!checkAdminPassword(body.password)) {
+        adminFails.intentos++;
+        if (adminFails.intentos >= ADMIN_MAX_INTENTOS) {
+          adminFails.intentos = 0;
+          adminFails.hasta = now + ADMIN_BLOQUEO_MS;
+          return fail(res, 401, 'credenciales', { minutos: ADMIN_BLOQUEO_MS / 60000 });
+        }
+        return fail(res, 401, 'credenciales', { intentos_restantes: ADMIN_MAX_INTENTOS - adminFails.intentos });
+      }
+      adminFails.intentos = 0;
+      adminFails.hasta = 0;
+      const token = newToken() + newToken();
+      const ts = nowIso();
+      const expira = new Date(Date.now() + SESION_MS).toISOString();
+      db.prepare('INSERT INTO admin_sesiones (token_hash, expira_en, creado_en) VALUES (?,?,?)').run(sha256(token), expira, ts);
+      db.prepare('DELETE FROM admin_sesiones WHERE expira_en <= ?').run(ts);
+      const secure = process.env.COOKIE_SECURE === '1' ? '; Secure' : '';
+      return send(res, 200, { ok: true }, {
+        'Set-Cookie': `${COOKIE_ADMIN}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESION_MS / 1000}${secure}`,
+      });
+    }
+
+    if (pathname === '/api/admin/salir' && method === 'POST') {
+      const c = parseCookies(req)[COOKIE_ADMIN];
+      if (c) db.prepare('DELETE FROM admin_sesiones WHERE token_hash = ?').run(sha256(c));
+      return send(res, 200, { ok: true }, { 'Set-Cookie': `${COOKIE_ADMIN}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` });
+    }
+
+    if (pathname.startsWith('/api/admin/')) {
+      if (!loadAdmin(req, res)) return;
+
+      if (pathname === '/api/admin/botes' && method === 'GET') {
+        return send(res, 200, { botes: stmt.botesTodos.all().map(adminBoteSummary), ahora: nowIso() });
+      }
+
+      m = pathname.match(/^\/api\/admin\/botes\/([A-Za-z0-9_-]{6,64})$/);
+      if (m && method === 'DELETE') {
+        const bote = stmt.boteById.get(m[1]);
+        if (!bote) return fail(res, 404, 'no_encontrado');
+        db.prepare('DELETE FROM botes WHERE id = ?').run(bote.id);
+        return send(res, 200, { ok: true });
+      }
+
+      m = pathname.match(/^\/api\/admin\/botes\/([A-Za-z0-9_-]{6,64})\/(regenerar-enlace|reset-pin)$/);
+      if (m && method === 'POST') {
+        const bote = stmt.boteById.get(m[1]);
+        if (!bote) return fail(res, 404, 'no_encontrado');
+        if (m[2] === 'regenerar-enlace') {
+          const tokenOrg = newToken();
+          db.prepare('UPDATE botes SET token_org_hash = ? WHERE id = ?').run(sha256(tokenOrg), bote.id);
+          db.prepare('DELETE FROM sesiones WHERE bote_id = ?').run(bote.id);
+          addAudit(db, bote.id, null, 'admin_enlace_regenerado', 'Enlace de organizador regenerado por admin', 'admin');
+          return send(res, 200, { token_organizador: tokenOrg });
+        }
+        const pin = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+        const { hash, salt } = hashPin(pin);
+        db.prepare('UPDATE botes SET pin_hash = ?, pin_salt = ?, pin_intentos = 0, pin_bloqueado_hasta = NULL WHERE id = ?')
+          .run(hash, salt, bote.id);
+        db.prepare('DELETE FROM sesiones WHERE bote_id = ?').run(bote.id);
+        addAudit(db, bote.id, null, 'admin_pin_reseteado', 'PIN de organizador reseteado por admin', 'admin');
+        return send(res, 200, { pin });
+      }
+    }
+
     // ---- Endpoints de organizador (cookie de sesión) ----
     if (pathname.startsWith('/api/org/')) {
       const org = loadOrg(req, res);
@@ -425,6 +540,9 @@ export function createApp({ db, publicDir }) {
         const body = await readBody(req);
         const { out, errores } = normalizeBoteInput(body, { requireAll: false });
         if (errores.length) return fail(res, 400, 'validacion', { campos: errores });
+        if (out.plazo !== undefined && Date.parse(out.plazo) > Date.now() + MAX_PLAZO_MS) {
+          return fail(res, 400, 'validacion', { campos: ['plazo'], mensaje: 'El plazo máximo es de 30 días.' });
+        }
         const sets = [];
         const vals = [];
         const cambios = [];
@@ -580,7 +698,7 @@ export function createApp({ db, publicDir }) {
     if (method === 'GET' && !pathname.startsWith('/api/')) {
       if (!publicDir) return fail(res, 404, 'no_encontrado');
       let rel = decodeURIComponent(pathname);
-      if (rel === '/') rel = '/index.html';
+      if (rel === '/' || rel === '/admin') rel = '/index.html';
       const root = path.resolve(publicDir);
       const file = path.resolve(root, '.' + path.normalize(rel));
       if (file !== root && !file.startsWith(root + path.sep)) return fail(res, 403, 'prohibido');
@@ -629,7 +747,9 @@ export function startFromEnv() {
       );
     } catch { /* sin permisos: solo se pierde la comodidad */ }
   }
-  const app = createApp({ db, publicDir });
+  const adminPassword = process.env.ADMIN_PASSWORD || '';
+  if (!adminPassword) console.log('Admin desactivado (define ADMIN_PASSWORD de 8+ caracteres para activarlo)');
+  const app = createApp({ db, publicDir, adminPassword });
   app.listen(port, '0.0.0.0', () => console.log(`BoteClaro escuchando en http://0.0.0.0:${port}`));
   return { app, db };
 }

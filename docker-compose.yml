@@ -11,6 +11,8 @@ services:
     environment:
       - DATA_DIR=/data
       - PORT=8090
+      # Sellado en un .env junto al compose (no se versiona). Sin valor, /admin queda desactivado.
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       # Sin TLS en LAN: la cookie de sesión no lleva Secure. Poner a 1 cuando haya HTTPS.
       - COOKIE_SECURE=0
     volumes:

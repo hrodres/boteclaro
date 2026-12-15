@@ -20,6 +20,9 @@ const S = {
   creado: null,
   create: null,
   orgExpirada: false,
+  admin: null,
+  adminBotes: null,
+  adminError: null,
 };
 
 const ICONS = {
@@ -275,9 +278,15 @@ function pintarReloj() {
   const d = vencido ? 0 : Math.floor(ms / 86400000);
   const h = vencido ? 0 : Math.floor(ms / 3600000) % 24;
   const m = vencido ? 0 : Math.floor(ms / 60000) % 60;
+  const s = vencido ? 0 : Math.floor(ms / 1000) % 60;
   root.querySelector('[data-cd="d"]').textContent = String(d);
   root.querySelector('[data-cd="h"]').textContent = String(h);
   root.querySelector('[data-cd="m"]').textContent = String(m);
+  const seg = document.getElementById('cd-seg');
+  if (seg) {
+    seg.hidden = vencido;
+    seg.textContent = vencido ? '' : `y ${s} s`;
+  }
   const tono = vencido ? 'bg-red-50 text-red-700 ring-red-300' : naranja ? 'bg-orange-50 text-orange-700 ring-orange-300' : 'bg-stone-50 text-stone-900 ring-stone-200';
   for (const box of root.querySelectorAll('.cd-box')) box.className = 'cd-box rounded-2xl px-2 py-3 text-center ring-1 ' + tono;
   const nota = document.getElementById('cd-nota');
@@ -295,6 +304,7 @@ function construirCountdown() {
   return el('div', null,
     el('div', { id: 'countdown', class: 'grid grid-cols-3 gap-2' },
       caja('Días', 'd'), caja('Horas', 'h'), caja('Minutos', 'm')),
+    el('p', { id: 'cd-seg', class: 'mt-1 text-center text-xs font-medium tabular-nums text-stone-500' }, ''),
     el('p', { id: 'cd-nota', class: 'mt-2 text-center text-xs text-stone-500' }, ''),
   );
 }
@@ -418,6 +428,7 @@ function render() {
     case 'pin': renderPin(app); break;
     case 'org': renderOrg(app); break;
     case 'created': renderCreated(app); break;
+    case 'admin': renderAdmin(app); break;
     default: renderNoEncontrado(app);
   }
 }
@@ -589,6 +600,7 @@ function leerPaso(c, validar = false) {
     if (!validar) return true;
     if (!d.plazo || !Number.isFinite(Date.parse(d.plazo))) { c.error = 'Elige una fecha y hora límite válidas.'; return false; }
     if (Date.parse(d.plazo) <= Date.now()) { c.error = 'El plazo tiene que estar en el futuro.'; return false; }
+    if (Date.parse(d.plazo) > Date.now() + 30 * 86400000) { c.error = 'El plazo máximo es de 30 días.'; return false; }
     if (d.bizum.trim() && !/^[0-9 +.\-]+$/.test(d.bizum.trim())) { c.error = 'El teléfono de Bizum solo puede tener números, espacios o guiones.'; return false; }
     if (d.enlace_pago.trim() && !/^https?:\/\//i.test(d.enlace_pago.trim())) { c.error = 'El enlace de pago debe empezar por https://'; return false; }
   } else {
@@ -612,7 +624,7 @@ function renderCreated(app) {
       el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
         el('div', { class: 'mb-1 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800' }, icon('check', 'h-3.5 w-3.5'), 'Bote creado'),
         el('h1', { class: 'text-xl font-bold tracking-tight' }, 'Guarda estos dos enlaces'),
-        el('p', { class: 'mt-1 text-sm text-stone-600' }, 'No hay cuentas ni correo: si pierdes el enlace de organizador, no hay forma de recuperarlo.'),
+        el('p', { class: 'mt-1 text-sm text-stone-600' }, 'No hay cuentas ni correo: sin el enlace de organizador no se puede entrar al panel.'),
         el('div', { class: 'mt-4 space-y-3' },
           bloqueEnlace('Enlace para el grupo', 'Compártelo en WhatsApp. Con él se ve la lista y se avisa de un pago.', linkGrupo, true),
           bloqueEnlace('Enlace de organizador (secreto)', 'Guárdalo en un lugar seguro. Pide el PIN y da acceso total al centro de control.', linkOrg, false),
@@ -924,7 +936,7 @@ async function clicModoOrganizador() {
     modalHeader(panel, 'Modo Organizador');
     panel.append(
       el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El centro de control está protegido. Para entrar necesitas el enlace secreto de organizador que se te entregó al crear el bote (el que contiene «?o=…»).'),
-      el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Ábrelo en el navegador y te pediremos tu PIN. Si no lo tienes, pídeselo a quien creó el bote.'),
+      el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Ábrelo en el navegador y te pediremos tu PIN.'),
       el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => { cerrarModal(); history.pushState({}, '', '/'); S.orgToken = null; S.view = 'pin'; S.orgExpirada = true; render(); } }, 'Ya tengo el enlace de organizador'),
       el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: () => cerrarModal() }, 'Cerrar'),
     );
@@ -1295,7 +1307,7 @@ function abrirEditarBote() {
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'b-plazo', type: 'datetime-local', value: toLocalInput(b.plazo) })),
       campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
       campo('Enlace de pago', el('input', { class: INPUT, id: 'b-enlace', type: 'url', maxlength: 500, placeholder: 'https://…', value: b.enlace_pago })),
-      campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, el PIN anterior deja de funcionar.'),
+      campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 8, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, El PIN anterior deja de funcionar.'),
       err,
       el('div', { class: 'flex gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
@@ -1317,6 +1329,7 @@ function abrirEditarBote() {
       if (!titulo) { err.textContent = 'El título no puede estar vacío.'; err.classList.remove('hidden'); return; }
       if (!Number.isFinite(cuota) || cuota < 1) { err.textContent = 'La cuota debe ser al menos 1 €.'; err.classList.remove('hidden'); return; }
       if (!plazo || !Number.isFinite(Date.parse(plazo))) { err.textContent = 'La fecha límite no es válida.'; err.classList.remove('hidden'); return; }
+      if (Date.parse(plazo) > Date.now() + 30 * 86400000) { err.textContent = 'El plazo máximo es de 30 días.'; err.classList.remove('hidden'); return; }
       if (pin && !/^\d{4,8}$/.test(pin)) { err.textContent = 'El PIN debe tener entre 4 y 8 cifras.'; err.classList.remove('hidden'); return; }
       const body = {
         titulo, descripcion: document.getElementById('b-desc').value.trim(),
@@ -1416,10 +1429,203 @@ function renderNoEncontrado(app) {
     el('div', { class: 'rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-stone-200/70' },
       icon('alert', 'mx-auto h-8 w-8 text-amber-600'),
       el('h1', { class: 'mt-3 text-lg font-bold' }, 'Este bote no existe o ya no está'),
-      el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Puede que el enlace esté incompleto o que el organizador haya borrado el bote. Pídele el enlace otra vez.'),
+      el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Puede que el enlace esté incompleto o que el bote ya no exista.'),
       el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: irInicio }, 'Ir al inicio'),
     ),
   ));
+}
+
+// ------------------------------------------------------------------ admin
+async function cargarAdmin() {
+  try {
+    const r = await api('/api/admin/botes');
+    if (r.ok) { S.admin = { ok: true }; S.adminBotes = r.json.botes; S.adminError = null; }
+    else if (r.status === 401) { S.admin = null; S.adminBotes = null; S.adminError = null; }
+    else if (r.json?.error === 'admin_no_configurado') { S.admin = null; S.adminBotes = null; S.adminError = 'no_configurado'; }
+    else { S.admin = null; S.adminBotes = null; S.adminError = 'error'; }
+  } catch {
+    S.admin = null; S.adminBotes = null; S.adminError = 'red';
+  }
+  if (S.view === 'admin' && !S.modalAbierto) render();
+}
+
+function renderAdmin(app) {
+  if (S.admin?.ok) { renderAdminLista(app); return; }
+  const contenido = [];
+  if (S.adminError === 'no_configurado') {
+    contenido.push(
+      icon('lock', 'mx-auto h-8 w-8 text-stone-400'),
+      el('h1', { class: 'mt-3 text-xl font-bold tracking-tight' }, 'Admin desactivado'),
+      el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Define la variable de entorno ADMIN_PASSWORD (8 caracteres o más) y reinicia el servidor para activar el panel.'),
+    );
+  } else if (S.adminError === 'red') {
+    contenido.push(
+      el('h1', { class: 'text-xl font-bold tracking-tight' }, 'Sin conexión'),
+      el('p', { class: 'mt-2 text-sm text-stone-600' }, 'No se pudo contactar con el servidor.'),
+      el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => cargarAdmin() }, 'Reintentar'),
+    );
+  } else {
+    const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const input = el('input', { class: INPUT + ' mt-4', id: 'admin-pass', type: 'password', autocomplete: 'current-password', 'aria-label': 'Contraseña de administración', placeholder: 'Contraseña de admin' });
+    const form = el('form', {
+      class: 'mt-3', novalidate: true,
+      onsubmit: async (e) => {
+        e.preventDefault();
+        err.classList.add('hidden');
+        const password = input.value;
+        if (!password) { err.textContent = 'Escribe la contraseña.'; err.classList.remove('hidden'); return; }
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true; btn.textContent = 'Comprobando…';
+        let r;
+        try { r = await api('/api/admin/sesion', { method: 'POST', body: { password } }); }
+        catch { err.textContent = 'Sin conexión con el servidor.'; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar'; return; }
+        if (!r.ok) {
+          err.textContent = r.json?.error === 'credenciales'
+            ? (r.json.intentos_restantes != null ? `Contraseña incorrecta. Te quedan ${r.json.intentos_restantes} intentos.` : 'Contraseña incorrecta.')
+            : (r.json?.error === 'bloqueado' ? `Demasiados intentos. Prueba en ${r.json.minutos} minutos.` : (r.json?.error === 'admin_no_configurado' ? 'El panel de admin no está configurado.' : mensajeError(r)));
+          err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Entrar';
+          if (r.status === 401 || r.status === 429) input.select();
+          return;
+        }
+        S.admin = { ok: true };
+        await cargarAdmin();
+      },
+    },
+      input, err,
+      el('button', { type: 'submit', class: BTN_PRIMARY + ' mt-3 w-full' }, 'Entrar'),
+    );
+    contenido.push(
+      el('span', { class: 'inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-900 text-white' }, icon('shield', 'h-6 w-6')),
+      el('h1', { class: 'mt-4 text-xl font-bold tracking-tight' }, 'Administración'),
+      el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, 'Solo para la persona que mantiene esta instalación.'),
+      form,
+    );
+  }
+  app.append(
+    cabecera(),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-md px-4 pb-16 pt-8' },
+      el('section', { class: 'rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200/70' }, contenido)),
+  );
+}
+
+function renderAdminLista(app) {
+  const botes = S.adminBotes || [];
+  const lista = el('div', { class: 'space-y-3' },
+    botes.length
+      ? botes.map((b) => tarjetaAdminBote(b))
+      : el('p', { class: 'rounded-3xl bg-white px-4 py-8 text-center text-sm text-stone-500 ring-1 ring-stone-200/70' }, 'No hay botes todavía.'),
+  );
+  app.append(
+    cabecera(el('button', { type: 'button', class: BTN_GHOST + ' px-2 text-xs', onclick: salirAdmin }, icon('logout', 'h-4 w-4'), 'Salir')),
+    el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-5' },
+      el('div', { class: 'flex items-end justify-between gap-2 px-1' },
+        el('div', null,
+          el('p', { class: 'text-[11px] font-semibold uppercase tracking-wider text-emerald-700' }, 'Administración'),
+          el('h1', { class: 'text-xl font-extrabold tracking-tight' }, 'Botes creados'),
+        ),
+        el('button', { type: 'button', class: BTN_GHOST + ' px-2 text-xs', onclick: () => cargarAdmin() }, 'Actualizar'),
+      ),
+      lista,
+      el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'El admin puede ver notas privadas de cualquier bote. Cada acción queda en el historial del bote con autor «admin».'),
+    ),
+  );
+}
+
+function tarjetaAdminBote(b) {
+  const c = b.counts;
+  const vencido = Date.parse(b.plazo) <= Date.now();
+  return el('article', { class: 'rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200/70' },
+    el('div', { class: 'flex items-start justify-between gap-2' },
+      el('h2', { class: 'text-base font-bold leading-tight tracking-tight' }, b.titulo),
+      b.es_demo ? el('span', { class: 'shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-600 ring-1 ring-stone-200' }, 'demo') : null,
+    ),
+    el('p', { class: 'mt-1 text-xs text-stone-500' }, `${money(b.cuota_centavos)} · ${c.verificados}/${c.total} verificados · ${c.en_revision} en revisión · ${c.pendientes} pendientes`),
+    el('p', { class: 'mt-0.5 text-xs ' + (vencido ? 'font-medium text-red-700' : 'text-stone-500') }, `Plazo: ${fechaLarga(b.plazo)}${vencido ? ' · vencido' : ''}`),
+    el('p', { class: 'mt-0.5 text-[11px] text-stone-400' }, `Creado ${fechaCorta(b.creado_en)}`),
+    el('div', { class: 'mt-3 grid grid-cols-2 gap-2' },
+      b.token_grupo
+        ? el('a', { class: BTN_SECONDARY + ' text-xs', href: '/?b=' + encodeURIComponent(b.token_grupo), target: '_blank', rel: 'noopener' }, icon('eye', 'h-4 w-4'), 'Ver público')
+        : null,
+      el('button', { type: 'button', class: BTN_SECONDARY + ' text-xs', onclick: () => adminRegenerarEnlace(b) }, icon('link', 'h-4 w-4'), 'Regenerar enlace'),
+      el('button', { type: 'button', class: BTN_SECONDARY + ' text-xs', onclick: () => adminResetPin(b) }, icon('lock', 'h-4 w-4'), 'Resetear PIN'),
+      el('button', { type: 'button', class: 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50', onclick: () => adminBorrarBote(b) }, icon('trash', 'h-4 w-4'), 'Borrar'),
+    ),
+  );
+}
+
+function adminBorrarBote(b) {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Borrar bote', b.titulo);
+    panel.append(
+      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Se eliminan el bote, sus participantes, avisos e historial. No se puede deshacer.'),
+      el('div', { class: 'mt-4 flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'button', id: 'admin-borrar', class: 'inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800', onclick: async () => {
+          const r = await accion(async () => api(`/api/admin/botes/${b.id}`, { method: 'DELETE' }));
+          if (r) { cerrarModal(); toast('Bote eliminado.'); await cargarAdmin(); }
+        } }, 'Borrar definitivamente'),
+      ),
+    );
+  });
+}
+
+function adminRegenerarEnlace(b) {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Regenerar enlace de organizador', b.titulo);
+    panel.append(
+      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El enlace de organizador anterior deja de funcionar y se cierran sus sesiones abiertas. El PIN no cambia.'),
+      el('div', { class: 'mt-4 flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'button', id: 'admin-regen', class: BTN_PRIMARY + ' flex-1', onclick: async () => {
+          const r = await accion(async () => api(`/api/admin/botes/${b.id}/regenerar-enlace`, { method: 'POST' }));
+          if (!r) return;
+          const url = location.origin + '/?o=' + r.json.token_organizador;
+          cerrarModal(true);
+          abrirModal((p2) => {
+            modalHeader(p2, 'Nuevo enlace de organizador', b.titulo);
+            p2.append(
+              el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Cópialo y entrégalo a quien organice el bote. No se volverá a mostrar.'),
+              el('code', { class: 'mt-3 block break-all rounded-xl bg-stone-100 px-3 py-2 text-[11px] text-stone-700' }, url),
+              el('button', { type: 'button', class: BTN_PRIMARY + ' mt-3 w-full', onclick: () => copiar(url, 'Enlace copiado') }, icon('copy', 'h-4 w-4'), 'Copiar enlace'),
+              el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: () => { cerrarModal(); cargarAdmin(); } }, 'Cerrar'),
+            );
+          });
+        } }, 'Regenerar'),
+      ),
+    );
+  });
+}
+
+function adminResetPin(b) {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Resetear PIN de organizador', b.titulo);
+    panel.append(
+      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Se genera un PIN nuevo de 6 cifras y se desbloquea el acceso. El PIN anterior deja de funcionar.'),
+      el('div', { class: 'mt-4 flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'button', id: 'admin-pin', class: BTN_PRIMARY + ' flex-1', onclick: async () => {
+          const r = await accion(async () => api(`/api/admin/botes/${b.id}/reset-pin`, { method: 'POST' }));
+          if (!r) return;
+          cerrarModal(true);
+          abrirModal((p2) => {
+            modalHeader(p2, 'PIN nuevo', b.titulo);
+            p2.append(
+              el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Comunícalo solo a quien organice el bote. No se volverá a mostrar.'),
+              el('div', { class: 'mt-3 rounded-2xl bg-stone-100 px-4 py-4 text-center text-3xl font-extrabold tracking-[0.3em] tabular-nums' }, r.json.pin),
+              el('button', { type: 'button', class: BTN_PRIMARY + ' mt-3 w-full', onclick: () => copiar(r.json.pin, 'PIN copiado') }, icon('copy', 'h-4 w-4'), 'Copiar PIN'),
+              el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: () => { cerrarModal(); cargarAdmin(); } }, 'Cerrar'),
+            );
+          });
+        } }, 'Resetear PIN'),
+      ),
+    );
+  });
+}
+
+async function salirAdmin() {
+  try { await api('/api/admin/salir', { method: 'POST' }); } catch { /* nada */ }
+  S.admin = null; S.adminBotes = null;
+  irInicio();
 }
 
 // ------------------------------------------------------------------ arranque
@@ -1438,6 +1644,12 @@ function init() {
   const b = params.get('b');
   const o = params.get('o');
 
+  if (location.pathname === '/admin') {
+    S.view = 'admin';
+    render();
+    cargarAdmin();
+    return;
+  }
   if (b) { abrirPublico(b); return; }
   if (o) {
     S.orgToken = o;

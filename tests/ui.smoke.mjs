@@ -15,7 +15,7 @@ const root = path.resolve(import.meta.dirname, '..');
 
 const srv = spawn(process.execPath, ['server/server.js'], {
   cwd: root,
-  env: { ...process.env, DATA_DIR: dataDir, PORT: String(PORT) },
+  env: { ...process.env, DATA_DIR: dataDir, PORT: String(PORT), ADMIN_PASSWORD: 'clave-admin-de-prueba' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let srvOut = '';
@@ -216,6 +216,42 @@ try {
     await p2.waitForSelector('h1:has-text("Cena de fin de año")');
     assert.match(await p2.locator('main').innerText(), /Faltan 2 de 2 personas/);
     await ctx2.close();
+  });
+
+  await check('admin: login, lista y reset de PIN', async () => {
+    const ctx3 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const p3 = await ctx3.newPage();
+    p3.setDefaultTimeout(8000);
+    await p3.goto(base + '/admin', { waitUntil: 'networkidle' });
+    await p3.waitForSelector('#admin-pass');
+    await p3.fill('#admin-pass', 'mala');
+    await p3.getByRole('button', { name: 'Entrar' }).click();
+    await p3.waitForSelector('text=Contraseña incorrecta');
+    await p3.fill('#admin-pass', 'clave-admin-de-prueba');
+    await p3.getByRole('button', { name: 'Entrar' }).click();
+    await p3.waitForSelector('h1:has-text("Botes creados")');
+    const txt = await p3.locator('main').innerText();
+    assert.match(txt, /Regalo Profe Laura/);
+    assert.match(txt, /15,00\s?€/);
+    // reset de PIN en un bote
+    await p3.locator('article', { hasText: 'Regalo Profe Laura' }).getByRole('button', { name: 'Resetear PIN' }).click();
+    await p3.waitForSelector('[role=dialog]');
+    await p3.getByRole('button', { name: 'Resetear PIN' }).last().click();
+    await p3.waitForSelector('text=PIN nuevo');
+    const pin = (await p3.locator('[role=dialog] div.text-3xl').innerText()).trim();
+    assert.match(pin, /^\d{6}$/);
+    await p3.locator('[role=dialog]').getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+    await ctx3.close();
+  });
+
+  await check('cuenta atrás muestra segundos', async () => {
+    const ctx4 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const p4 = await ctx4.newPage();
+    p4.setDefaultTimeout(8000);
+    await p4.goto(urlGrupo, { waitUntil: 'networkidle' });
+    const seg = await p4.locator('#cd-seg').innerText();
+    assert.match(seg, /y \d+ s/);
+    await ctx4.close();
   });
 
   await check('sin errores de JS en consola', async () => {
