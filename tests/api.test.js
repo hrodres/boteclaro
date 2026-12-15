@@ -527,3 +527,58 @@ test('cabeceras de seguridad en API y HTML', async () => {
     assert.ok(r.headers.get('content-security-policy'));
   } finally { await close(); }
 });
+
+test('límite por IP: exención por lista de IPs', async () => {
+  const { call, close } = await start({
+    rateLimits: { crear: { max: 1 } },
+    exemptIps: ['127.0.0.1'],
+  });
+  try {
+    assert.equal((await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) })).status, 201);
+    assert.equal((await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) })).status, 201);
+    assert.equal((await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) })).status, 201);
+  } finally { await close(); }
+});
+
+test('límite por IP: sesión de admin u organizador no se limita', async () => {
+  const { call, close } = await start({
+    adminPassword: 'clave-admin-123',
+    rateLimits: { avisos: { max: 1 } },
+  });
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput() });
+    assert.equal(r.status, 201);
+    const token = r.json.token_grupo;
+    const pub = await call(`/api/bote/${token}`);
+    const [p1, p2, p3] = pub.json.participantes.map((p) => p.id);
+
+    // 1er aviso sin sesión: pasa; 2º sin sesión: cortado
+    assert.equal((await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: p1, metodo: 'bizum' } })).status, 200);
+    const cortado = await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: p2, metodo: 'bizum' } });
+    assert.equal(cortado.status, 429);
+    assert.equal(cortado.json.error, 'rate_limit');
+    // el participante no ha cambiado de estado
+    const tras = await call(`/api/bote/${token}`);
+    assert.equal(tras.json.participantes.find((x) => x.id === p2).estado, 'pendiente');
+
+    // con cookie de organizador, el mismo aviso pasa
+    const loginOrg = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '1234' } });
+    const cookieOrg = loginOrg.headers.get('set-cookie').split(';')[0];
+    const conOrg = await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: p2, metodo: 'bizum' }, cookie: cookieOrg });
+    assert.equal(conOrg.status, 200);
+
+    // y con cookie de admin, el tercero también
+    const loginAdmin = await call('/api/admin/sesion', { method: 'POST', body: { password: 'clave-admin-123' } });
+    const cookieAdmin = loginAdmin.headers.get('set-cookie').split(';')[0];
+    const conAdmin = await call(`/api/bote/${token}/avisos`, { method: 'POST', body: { participante_id: p3, metodo: 'efectivo' }, cookie: cookieAdmin });
+    assert.equal(conAdmin.status, 200);
+  } finally { await close(); }
+});
+
+test('límite por IP: sin lista de exenciones no exime a 127.0.0.1', async () => {
+  const { call, close } = await start({ rateLimits: { crear: { max: 1 } } });
+  try {
+    assert.equal((await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) })).status, 201);
+    assert.equal((await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) })).status, 429);
+  } finally { await close(); }
+});

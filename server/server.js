@@ -167,17 +167,36 @@ function counts(rows) {
   return c;
 }
 
-export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE_LIMITS }) {
+export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE_LIMITS, exemptIps = [] }) {
   const adminFails = { intentos: 0, hasta: 0 };
   const limites = rateLimits === false ? null : Object.fromEntries(
     Object.keys(RATE_LIMITS).map((k) => [k, { ...RATE_LIMITS[k], ...(rateLimits?.[k] || {}) }])
   );
   const hits = new Map();
+  const exentas = new Set((exemptIps || []).map((x) => String(x).trim()).filter(Boolean));
+
+  function tieneSesionAdmin(req) {
+    if (!adminConfigured()) return false;
+    const token = parseCookies(req)[COOKIE_ADMIN];
+    if (!token) return false;
+    const s = stmt.adminSesion.get(sha256(token));
+    return !!(s && s.expira_en > nowIso());
+  }
+
+  function tieneSesionOrg(req) {
+    const token = parseCookies(req)[COOKIE];
+    if (!token) return false;
+    const s = stmt.sesion.get(sha256(token));
+    return !!(s && s.expira_en > nowIso());
+  }
 
   function limitar(req, res, bucket) {
     if (!limites) return true;
     const cfg = limites[bucket];
     if (!cfg) return true;
+    // El superadmin con sesión y el organizador con sesión válida no se limitan.
+    if (tieneSesionAdmin(req) || tieneSesionOrg(req)) return true;
+    if (exentas.size && exentas.has(clientIp(req))) return true;
     const key = bucket + ':' + clientIp(req);
     const now = Date.now();
     let e = hits.get(key);
@@ -874,7 +893,9 @@ export function startFromEnv() {
   }
   const adminPassword = process.env.ADMIN_PASSWORD || '';
   if (!adminPassword) console.log('Admin desactivado (define ADMIN_PASSWORD de 8+ caracteres para activarlo)');
-  const app = createApp({ db, publicDir, adminPassword });
+  const exemptIps = (process.env.RATE_LIMIT_EXEMPT || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (exemptIps.length) console.log(`Rate limit exento para IPs: ${exemptIps.join(', ')}`);
+  const app = createApp({ db, publicDir, adminPassword, exemptIps });
   app.listen(port, '0.0.0.0', () => console.log(`BoteClaro escuchando en http://0.0.0.0:${port}`));
   return { app, db };
 }

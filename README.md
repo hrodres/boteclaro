@@ -192,7 +192,9 @@ CHROME_PATH=/ruta/a/chrome npm run test:ui
   login (PIN o admin) 20/10 min. Al pasarse responde `429 rate_limit` con
   `Retry-After` y «reintentar_en». Por defecto usa la IP de la conexión; si está
   detrás de un proxy de confianza, pon `TRUST_PROXY=1` para leer
-  `X-Forwarded-For`.
+  `X-Forwarded-For`. Quedan exentos quien tiene sesión de admin o de
+  organizador (cookie válida) y las IPs de `RATE_LIMIT_EXEMPT` (lista separada
+  por comas).
 - Sin HTTPS incluido: ponlo detrás de un proxy o túnel si lo sacas de tu red.
 
 ## Licencia
