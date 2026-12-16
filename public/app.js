@@ -44,6 +44,7 @@ const ICONS = {
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
   share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4M12 2v13"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
@@ -713,40 +714,39 @@ function renderPublic(app) {
 
   const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
     el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),
-    el('div', { class: 'mt-3 flex items-baseline justify-between gap-2 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100' },
-      el('div', null,
-        el('div', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, 'Importe'),
-        el('div', { class: 'text-[11px] text-emerald-700/80' }, 'por persona'),
+    el('div', { class: 'mt-3 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-100' },
+      el('div', { class: 'flex items-baseline justify-between gap-2' },
+        el('span', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, 'Importe por persona'),
+        el('span', { class: 'text-2xl font-extrabold tabular-nums tracking-tight text-emerald-800' }, money(p.cuota_centavos)),
       ),
-      el('div', { class: 'text-2xl font-extrabold tracking-tight text-emerald-800' }, money(p.cuota_centavos)),
+      (p.bizum || p.enlace_pago)
+        ? el('div', { class: 'mt-3 flex items-center gap-2 border-t border-emerald-200/70 pt-3' },
+          el('div', { class: 'min-w-0 flex-1' },
+            el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-emerald-700/80' }, 'Concepto'),
+            el('div', { class: 'truncate text-sm font-bold text-emerald-950' }, conceptoPago),
+          ),
+          el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
+        )
+        : null,
     ),
-    (p.bizum || p.enlace_pago)
-      ? el('div', { class: 'mt-2 flex items-center justify-between gap-2 rounded-2xl bg-stone-50 px-3 py-2.5 ring-1 ring-stone-200' },
-        el('div', { class: 'min-w-0' },
-          el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Concepto'),
-          el('div', { class: 'truncate text-sm font-bold text-stone-900' }, conceptoPago),
-        ),
-        el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-100', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
-      )
-      : null,
     p.bizum
       ? el('div', { class: 'mt-2 flex items-center gap-3 rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200' },
-        el('span', { class: 'flex h-11 w-11 items-center justify-center rounded-xl bg-white text-stone-700 ring-1 ring-stone-200' }, icon('phone', 'h-5 w-5')),
+        el('span', { class: 'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-stone-700 ring-1 ring-stone-200' }, icon('phone', 'h-5 w-5')),
         el('div', { class: 'min-w-0 flex-1' },
           el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Bizum a'),
           el('div', { class: 'text-lg font-bold tabular-nums tracking-tight' }, p.bizum)),
-        el('button', { type: 'button', class: 'inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar número de Bizum ' + p.bizum, onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
+        el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar número de Bizum ' + p.bizum, onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
       )
       : null,
     p.enlace_pago
-      ? el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' mt-2 w-full' }, icon('link', 'h-4 w-4'), 'Abrir enlace de pago')
+      ? el('div', { class: 'mt-2 grid grid-cols-2 gap-2' },
+        el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' w-full text-sm', 'aria-label': 'Abrir enlace de pago' }, icon('link', 'h-4 w-4'), 'Abrir enlace'),
+        el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
+      )
       : null,
-    p.enlace_pago
-      ? el('button', { type: 'button', class: BTN_SECONDARY + ' mt-2 w-full', onclick: abrirQR }, icon('qr', 'h-5 w-5'), 'Ver código QR')
-      : (!p.bizum ? el('p', { class: 'mt-3 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.') : null),
-    (p.bizum || p.enlace_pago)
-      ? el('p', { class: 'mt-2 text-center text-xs text-stone-500' }, 'Envía el importe exacto con ese concepto para que el organizador te identifique.')
-      : null,
+    !p.bizum && !p.enlace_pago
+      ? el('p', { class: 'mt-3 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.')
+      : el('p', { class: 'mt-3 text-center text-xs text-stone-500' }, 'Envía el importe exacto con ese concepto para que el organizador te identifique.'),
   );
 
   const lista = construirListaPublica();
@@ -1256,13 +1256,23 @@ function renderOrg(app) {
       el('div', { class: 'text-xs text-stone-600' }, el('span', { class: 'font-semibold text-stone-900' }, 'Plazo: '), fechaLarga(b.plazo)),
       el('span', { class: 'text-xs font-semibold tabular-nums text-stone-700', id: 'org-restante' }, textoRestante(b.plazo)),
     ),
-    el('div', { class: 'mt-4 flex flex-col gap-2' },
-      el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: copiarResumen }, icon('share', 'h-4 w-4'), 'Copiar resumen para WhatsApp'),
-      b.token_grupo ? el('button', { type: 'button', class: BTN_SECONDARY + ' w-full', onclick: () => copiar(location.origin + '/?b=' + b.token_grupo, 'Enlace del grupo copiado.') }, icon('link', 'h-4 w-4'), 'Copiar enlace del grupo') : null,
-      b.token_grupo ? el('a', { class: BTN_SECONDARY + ' w-full', href: '/?b=' + encodeURIComponent(b.token_grupo), target: '_blank', rel: 'noopener' }, icon('eye', 'h-4 w-4'), 'Ver como participante') : null,
-      el('div', { class: 'grid grid-cols-2 gap-2' },
-        el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), 'Añadir personas'),
-        el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirEditarBote }, icon('edit', 'h-4 w-4'), 'Editar bote'),
+    el('div', { class: 'mt-4 space-y-3' },
+      el('div', null,
+        el('p', { class: 'mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500' }, 'Compartir con el grupo'),
+        el('button', { type: 'button', class: BTN_PRIMARY + ' w-full', onclick: copiarResumen }, icon('share', 'h-4 w-4'), 'Copiar resumen para WhatsApp'),
+        b.token_grupo
+          ? el('div', { class: 'mt-2 grid grid-cols-2 gap-2' },
+            el('button', { type: 'button', class: BTN_SECONDARY, 'aria-label': 'Copiar enlace del grupo', onclick: () => copiar(location.origin + '/?b=' + b.token_grupo, 'Enlace del grupo copiado.') }, icon('link', 'h-4 w-4'), 'Copiar enlace'),
+            el('a', { class: BTN_SECONDARY, href: '/?b=' + encodeURIComponent(b.token_grupo), target: '_blank', rel: 'noopener' }, icon('eye', 'h-4 w-4'), 'Ver como participante'),
+          )
+          : null,
+      ),
+      el('div', null,
+        el('p', { class: 'mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500' }, 'Gestionar el bote'),
+        el('div', { class: 'grid grid-cols-2 gap-2' },
+          el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), 'Añadir personas'),
+          el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirEditarBote }, icon('edit', 'h-4 w-4'), 'Editar bote'),
+        ),
       ),
     ),
   );
@@ -1291,19 +1301,27 @@ function renderOrg(app) {
     cont,
   );
 
-  const auditoria = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
-    el('h2', { class: 'text-base font-bold tracking-tight' }, 'Historial'),
-    el('p', { class: 'mt-0.5 text-xs text-stone-500' }, 'Registro cronológico de avisos, confirmaciones y cambios. No se puede editar desde la app.'),
-    d.auditoria.length
-      ? el('ol', { class: 'mt-3 max-h-96 space-y-2.5 overflow-y-auto pr-1' }, d.auditoria.map((a) =>
-        el('li', { class: 'flex gap-2.5 text-sm' },
-          el('span', { class: 'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ' + (a.autor === 'organizador' ? 'bg-emerald-500' : 'bg-stone-400'), 'aria-hidden': 'true' }),
-          el('div', { class: 'min-w-0' },
-            el('p', { class: 'leading-snug text-stone-800' }, a.detalle),
-            el('p', { class: 'text-[11px] text-stone-500' }, `${fechaCorta(a.creado_en)} · ${a.autor === 'organizador' ? 'organizador' : 'participante'}`),
-          ),
-        )))
-      : el('p', { class: 'mt-3 text-sm text-stone-500' }, 'Sin movimientos todavía.'),
+  const auditoria = el('section', { class: 'rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/70' },
+    el('details', { class: 'group p-5' },
+      el('summary', { class: 'flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl [&::-webkit-details-marker]:hidden' },
+        el('div', { class: 'flex items-center gap-2' },
+          el('h2', { class: 'text-base font-bold tracking-tight' }, 'Historial'),
+          d.auditoria.length ? el('span', { class: 'rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-600' }, String(d.auditoria.length)) : null,
+        ),
+        el('span', { class: 'flex h-9 w-9 items-center justify-center rounded-full text-stone-500 transition-transform group-open:rotate-180' }, icon('down', 'h-4 w-4')),
+      ),
+      el('p', { class: 'mt-0.5 text-xs text-stone-500' }, 'Registro cronológico de avisos, confirmaciones y cambios. No se puede editar desde la app.'),
+      d.auditoria.length
+        ? el('ol', { class: 'mt-3 max-h-96 space-y-2.5 overflow-y-auto pr-1' }, d.auditoria.map((a) =>
+          el('li', { class: 'flex gap-2.5 text-sm' },
+            el('span', { class: 'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ' + (a.autor === 'organizador' ? 'bg-emerald-500' : 'bg-stone-400'), 'aria-hidden': 'true' }),
+            el('div', { class: 'min-w-0' },
+              el('p', { class: 'leading-snug text-stone-800' }, a.detalle),
+              el('p', { class: 'text-[11px] text-stone-500' }, `${fechaCorta(a.creado_en)} · ${a.autor === 'organizador' ? 'organizador' : 'participante'}`),
+            ),
+          )))
+        : el('p', { class: 'mt-3 text-sm text-stone-500' }, 'Sin movimientos todavía.'),
+    ),
   );
 
   const desdeAdmin = !!S.adminBoteId && S.admin?.ok;
@@ -1386,7 +1404,7 @@ function filaOrg(x) {
         ? el('button', { type: 'button', class: botonLateral + ' bg-emerald-600 text-white hover:bg-emerald-700', onclick: () => confirmarPago(x) }, icon('check', 'h-3.5 w-3.5'), 'Confirmar')
         : null,
       x.estado === 'en_revision'
-        ? el('button', { type: 'button', class: botonLateral + ' border border-amber-300 bg-white text-amber-800 hover:bg-amber-50', onclick: () => rechazarPago(x) }, icon('x', 'h-3.5 w-3.5'), 'Rechazar')
+        ? el('button', { type: 'button', class: botonLateral + ' border border-red-300 bg-white text-red-700 hover:bg-red-50', onclick: () => rechazarPago(x) }, icon('x', 'h-3.5 w-3.5'), 'Rechazar')
         : null,
       el('button', { type: 'button', class: botonLateral + ' border border-stone-300 bg-white text-stone-800 hover:bg-stone-50', onclick: () => abrirEditarParticipante(x) }, icon('edit', 'h-4 w-4'), 'Editar'),
     ),
@@ -1405,7 +1423,7 @@ async function rechazarPago(x) {
       el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El participante volverá a estar pendiente y podrá avisar de nuevo. El aviso rechazado queda en el historial.'),
       el('div', { class: 'mt-4 flex gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
-        el('button', { type: 'button', id: 'btn-rechazar', class: 'inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700', onclick: async () => {
+        el('button', { type: 'button', id: 'btn-rechazar', class: 'inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700', onclick: async () => {
           const r = await accion(async () => api(`/api/org/participantes/${x.id}/rechazar`, { method: 'POST' }));
           if (r && r.ok) { S.org = r.json; cerrarModal(); toast(`Aviso de ${x.nombre} rechazado. Vuelve a pendiente.`); render(); }
         } }, 'Rechazar aviso'),

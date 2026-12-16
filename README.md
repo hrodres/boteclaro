@@ -37,8 +37,9 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado y las filas
   «No paga» no cuentan en Y.
-- Teléfono para Bizum con botón de copiar y enlace de pago opcional. Si hay
-  enlace de pago, se muestra también un botón para abrir su código QR (el QR
+- Tarjeta «Cómo pagar» en tres bloques: caja verde con «Importe por persona»
+  y el «Concepto» (con botón Copiar), fila de Bizum con botón Copiar y, si hay
+  enlace de pago, botones «Abrir enlace» y «Ver QR» en una sola fila (el QR
   solo existe cuando hay enlace; Bizum se paga desde la app del banco).
   El concepto de pago es opcional (si está vacío se usa el título).
 - Añadir a la lista: el botón «¿Falta alguien? Añadir persona» está siempre
@@ -69,10 +70,14 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 **Centro de control** (`/?o=<token>` + PIN)
 
 - Dinero verificado, en revisión y pendiente, barra de progreso y plazo.
-- Confirmar (solo en revisión) → Verificado. Rechazar → vuelve a Pendiente.
-  Los botones de cada participante (Confirmar / Rechazar / Editar) van en una
-  columna lateral a la derecha de la fila, como el botón de la vista del
-  colaborador. Mismos filtros que la vista pública (incluido «No pagan»).
+- Confirmar (solo en revisión) → Verificado (botón verde). Rechazar → vuelve
+  a Pendiente (botón con borde y texto rojos). Los botones de cada participante
+  (Confirmar / Rechazar / Editar) van en una columna lateral a la derecha de la
+  fila, como el botón de la vista del colaborador. Mismos filtros que la vista
+  pública (incluido «No pagan»).
+- Acciones del organizador agrupadas en dos bloques: «Compartir con el grupo»
+  (Copiar resumen para WhatsApp, Copiar enlace, Ver como participante) y
+  «Gestionar el bote» (Añadir personas, Editar bote).
 - Editar cualquier participante: nombre, estado, método, fecha y hora, nota.
   El estado incluye **No paga**: la fila queda en gris, sale de «Faltan», de los
   totales de dinero y de la barra (útil cuando la lista tiene padres pero la
@@ -82,9 +87,10 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 - Editar título, descripción, organiza, cuota, plazo, Bizum, concepto, enlace y PIN.
 - Copiar resumen para WhatsApp con iconos, cuota, plazo, datos de pago, lista
   por estado y enlace del grupo.
-- Copiar el enlace del grupo con un botón.
 - Marca «Se apuntó» en los participantes que se añadieron ellos mismos.
-- Historial cronológico de avisos, confirmaciones, rechazos y ediciones.
+- Historial cronológico de avisos, confirmaciones, rechazos y ediciones,
+  colapsable: plegado por defecto con el número de movimientos y se abre con
+  un clic (no se edita desde la app).
 
 **Portada** (`/`)
 
