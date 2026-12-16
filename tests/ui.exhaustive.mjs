@@ -190,7 +190,7 @@ try {
       await page.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
       // red caída en aviso
       const fila = page.locator('#lista-pub li', { hasText: 'Ana' });
-      await fila.getByRole('button', { name: 'Ya he pagado' }).click();
+      await fila.getByRole('button', { name: 'Avisar' }).click();
       await page.waitForSelector('[role=dialog]');
       await page.route('**/avisos', (r) => r.abort());
       await page.getByRole('button', { name: 'Avisar del pago' }).click();

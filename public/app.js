@@ -782,7 +782,7 @@ function renderPublic(app) {
           c.verificados ? el('div', { class: 'bg-emerald-500', style: `width:${(c.verificados / c.total) * 100}%` }) : null,
           c.en_revision ? el('div', { class: 'bg-amber-400', style: `width:${(c.en_revision / c.total) * 100}%` }) : null,
         ),
-        el('p', { class: 'mt-2 text-xs leading-relaxed text-stone-500' }, `${hechos} de ${c.total} ya se han movido (${pctPagado} %). Marcar «Ya he pagado» es un aviso: el organizador lo comprueba en su banco y lo da por bueno.`),
+        el('p', { class: 'mt-2 text-xs leading-relaxed text-stone-500' }, `${hechos} de ${c.total} ya se han movido (${pctPagado} %). Avisar es solo un aviso: si es un pago, el organizador lo comprueba en su banco y lo da por bueno.`),
       ),
       tarjetaPago,
       el('section', null,
@@ -860,14 +860,14 @@ function filaPublica(x) {
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
     x.estado === 'pendiente'
-      ? el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => abrirPago(x) }, 'Ya he pagado')
+      ? el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': `Avisar sobre ${x.nombre}`, onclick: () => abrirPago(x) }, 'Avisar')
       : null,
   );
 }
 
 function abrirPago(x) {
   abrirModal((panel) => {
-    modalHeader(panel, 'Tu pago', `Avisas como ${x.nombre}`);
+    modalHeader(panel, 'Avisar al organizador', `Avisas como ${x.nombre}`);
     const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
     const form = el('form', { class: 'space-y-4', novalidate: true }, (() => {
       const opcion = [['pago', 'Ya he pagado'], ['no_paga', 'No pago']].map(([val, label], i) =>
@@ -1022,9 +1022,9 @@ function abrirApuntarse() {
       if (omitidos.length) {
         toast(`${creados.length} apuntado${creados.length === 1 ? '' : 's'}. Ya estaban: ${omitidos.map((o) => o.nombre).join(', ')}.`);
       } else if (creados.length === 1) {
-        toast('Añadido a la lista. Ahora puedes avisar cuando pagues.');
+        toast('Añadido a la lista. Pulsa «Avisar» en su fila cuando pagues.');
       } else {
-        toast(`${creados.length} personas apuntadas. Marca «Ya he pagado» en cada una cuando pagues.`);
+        toast(`${creados.length} personas apuntadas. Pulsa «Avisar» en la fila de cada una.`);
       }
       await cargarPublico();
     });
@@ -1624,7 +1624,7 @@ function abrirPrivacidad() {
       el('div', { class: 'space-y-3 text-sm leading-relaxed text-stone-700' },
         el('p', null, el('strong', null, 'Qué guardamos. '), 'Solo el nombre que escribe el organizador, el estado del pago, el método, la fecha y la nota opcional. No hay cuentas, correos ni contraseñas.'),
         el('p', null, el('strong', null, 'Quién ve qué. '), 'La vista pública muestra nombres, estado, fecha del pago y solo las notas marcadas como públicas. Las notas privadas, el historial y los totales solo se ven en el centro de control.'),
-        el('p', null, el('strong', null, 'Un aviso no es una prueba. '), 'Cualquiera con el enlace del grupo puede pulsar «Ya he pagado» en una fila. Es una declaración: el organizador comprueba el dinero y solo él marca «Verificado».'),
+        el('p', null, el('strong', null, 'Un aviso no es una prueba. '), 'Cualquiera con el enlace del grupo puede pulsar «Avisar» en una fila y declarar si paga o no. Es una declaración: el organizador comprueba el dinero y solo él marca «Verificado».'),
         el('p', null, el('strong', null, 'Dónde está. '), 'En el servidor de esta instalación. El responsable del tratamiento es quien organiza el bote.'),
         el('p', null, el('strong', null, 'Cuánto dura. '), 'Hasta que el organizador borra el bote: entonces se eliminan participantes, avisos e historial.'),
         el('p', null, el('strong', null, 'Pagos. '), 'BoteClaro no procesa dinero ni se conecta con tu banco. El Bizum o la transferencia se hacen por fuera, en tu app.'),

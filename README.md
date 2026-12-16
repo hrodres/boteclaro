@@ -15,7 +15,7 @@
 </p>
 
 Para regalos del cole, cenas de amigos o cualquier bote del grupo. Tú creas el
-bote y compartes un enlace; cada persona ve cuánto le toca y pulsa «Ya he pagado».
+bote y compartes un enlace; cada persona ve cuánto le toca y pulsa «Avisar».
 Tú compruebas el dinero en tu banco y lo marcas como verificado.
 
 **BoteClaro no mueve dinero**: solo registra avisos de pago y los verifica.
@@ -53,15 +53,13 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   como «Tú».
 - Buscador, filtros (Todos / Pendientes / Pagados) y agrupación por estado.
 - En cada fila: nombre, estado, fecha del pago y nota pública.
-- «Ya he pagado» solo en pendientes: método, nota privada por defecto con casilla
-  para hacerla pública.
-- «Ya he pagado» abre un modal «Tu pago» con dos opciones: «Ya he pagado»
-  (método, nota y casilla de nota pública, como siempre) o «No pago» (avisa
-  de que no paga en este bote; la fila pasa a «No paga» igual que si lo marca
-  el organizador, sale de «Faltan» y de los totales, y en el panel se indica
-  «indicado por el participante»). No pisa un aviso de pago existente y es
-  reversible por el organizador. Comparte el límite de avisos
-  (`POST /api/bote/:token/no-paga`).
+- «Avisar» solo en pendientes: abre un modal «Avisar al organizador» con dos
+  opciones: «Ya he pagado» (método, nota privada por defecto con casilla para
+  hacerla pública) o «No pago» (avisa de que no paga en este bote; la fila
+  pasa a «No paga» igual que si lo marca el organizador, sale de «Faltan» y
+  de los totales, y en el panel se indica «indicado por el participante»).
+  No pisa un aviso de pago existente y es reversible por el organizador.
+  Comparte el límite de avisos (`POST /api/bote/:token/no-paga`).
 - No se muestran totales de dinero, historial ni botones de edición.
 
 **Centro de control** (`/?o=<token>` + PIN)
@@ -72,7 +70,7 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   El estado incluye **No paga**: la fila queda en gris, sale de «Faltan», de los
   totales de dinero y de la barra (útil cuando la lista tiene padres pero la
   cuota es por hijo), y se puede revertir a Pendiente. En la vista pública
-  aparece como «No paga» y sin botón «Ya he pagado».
+  aparece como «No paga» y sin botón «Avisar».
 - Añadir participantes de uno en uno o pegando varios nombres, sin duplicados.
 - Editar título, descripción, organiza, cuota, plazo, Bizum, concepto, enlace y PIN.
 - Copiar resumen para WhatsApp con iconos, cuota, plazo, datos de pago, lista
@@ -156,7 +154,7 @@ tu red sin HTTPS).
 
 ### Un aviso es una declaración, no una prueba
 
-Cualquiera con el enlace del grupo puede pulsar «Ya he pagado» en una fila. El
+Cualquiera con el enlace del grupo puede pulsar «Avisar» en una fila. El
 organizador comprueba el dinero y solo él marca «Verificado». Los cambios
 manuales aparecen en público como «Registrado o editado por el organizador» y
 quedan en el historial.

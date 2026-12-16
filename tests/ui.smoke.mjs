@@ -108,8 +108,8 @@ try {
     await page.fill('#buscar', '');
   });
 
-  await check('marcar "Ya he pagado" en pendiente → En revisión', async () => {
-    await page.getByRole('button', { name: 'Ya he pagado' }).first().click();
+  await check('avisar «Ya he pagado» en pendiente → En revisión', async () => {
+    await page.getByRole('button', { name: 'Avisar' }).first().click();
     await page.waitForSelector('[role=dialog]');
     assert.match(await page.locator('[role=dialog]').innerText(), /Avisas como David Torres/);
     await page.locator('[role=dialog] label', { hasText: 'Efectivo' }).click();
@@ -396,7 +396,7 @@ try {
       assert.equal(await pE.locator('#lista-pub li').count(), 4);
       // paga solo por los hijos, no por ella
       for (const hijo of ['Lucía Vidal', 'Mateo Vidal']) {
-        await pE.locator('#lista-pub li', { hasText: hijo }).getByRole('button', { name: 'Ya he pagado' }).click();
+        await pE.locator('#lista-pub li', { hasText: hijo }).getByRole('button', { name: 'Avisar' }).click();
         await pE.waitForSelector('[role=dialog]');
         await pE.getByRole('button', { name: 'Avisar del pago' }).click();
         await pE.waitForSelector('[role=dialog]', { state: 'detached' });
@@ -406,8 +406,8 @@ try {
       assert.match(elena, /Pendiente/);
       assert.ok(!elena.includes('Tú'));
       assert.match(await pE.locator('#lista-pub li', { hasText: 'Lucía Vidal' }).innerText(), /Tú/);
-      // Elena misma se declara «No paga» desde el modal de «Ya he pagado»
-      await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Ya he pagado' }).click();
+      // Elena misma se declara «No paga» desde el modal de «Avisar»
+      await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Avisar' }).click();
       await pE.waitForSelector('[role=dialog]');
       assert.equal(await pE.locator('#bloque-pago').isVisible(), true);
       assert.equal(await pE.locator('#bloque-nopago').isVisible(), false);
@@ -422,7 +422,7 @@ try {
       const elena2 = await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).innerText();
       assert.match(elena2, /No paga/);
       assert.ok(!elena2.includes('Pendiente'));
-      assert.equal(await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Ya he pagado' }).count(), 0);
+      assert.equal(await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Avisar' }).count(), 0);
       // sólo cuenta a quien paga: Lucía y Mateo + Pablo (en revisión los dos primeros, Pablo pendiente)
       assert.match(await pE.locator('main').innerText(), /Faltan 1 de 3 personas/);
       // panel del organizador: la fila queda No paga y marca que lo indicó el participante
@@ -473,12 +473,12 @@ try {
       const txt = await p7.locator('main').innerText();
       assert.match(txt, /No paga/);
       assert.match(txt, /1 personas · 1 no paga/);
-      // pública: también excluida y sin botón Ya he pagado en su fila
+      // pública: también excluida y sin botón Avisar en su fila
       await p7.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
       await p7.waitForSelector('#lista-pub li:has-text("Elena Vidal")');
       const filaPub = p7.locator('#lista-pub li', { hasText: 'Elena Vidal' });
       assert.match(await filaPub.innerText(), /No paga/);
-      assert.equal(await filaPub.getByRole('button', { name: 'Ya he pagado' }).count(), 0);
+      assert.equal(await filaPub.getByRole('button', { name: 'Avisar' }).count(), 0);
       assert.match(await p7.locator('main').innerText(), /Faltan 1 de 1 personas/);
       // reversible
       await p7.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
