@@ -796,14 +796,11 @@ function renderPublic(app) {
         filtros,
         el('div', { class: 'mt-2' }, cont),
         (() => {
-          const mios = misIds(S.tokenGrupo);
-          const yaEstoy = mios.length > 0 && p.participantes.some((x) => mios.includes(x.id));
           const lleno = p.participantes.length >= 50;
           return el('div', { id: 'apuntarse-zona', class: 'mt-3 flex flex-col items-center gap-1 px-1' },
-            yaEstoy ? el('p', { class: 'text-xs text-stone-500' }, 'Ya estás en la lista. Tu fila lleva la marca «Tú».') : null,
             lleno
               ? el('p', { class: 'text-xs text-stone-500' }, 'La lista está llena (50 personas).')
-              : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), yaEstoy ? 'Añadir hijos o personas que pagas' : '¿No estás en la lista? Apúntate'),
+              : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), '¿Falta alguien? Añadir persona'),
           );
         })(),
       ),
@@ -945,16 +942,14 @@ function separarNombres(texto) {
 
 function abrirApuntarse() {
   abrirModal((panel) => {
-    modalHeader(panel, 'Apuntar a la lista', 'Escribe los nombres tal como os conoce el grupo');
+    modalHeader(panel, 'Añadir a la lista', 'Escribe los nombres tal como os conoce el grupo');
     const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
-    const mios = misIds(S.tokenGrupo);
-    const yaEstoy = mios.length > 0 && (S.pub?.participantes || []).some((x) => mios.includes(x.id));
     const form = el('form', { class: 'space-y-4', novalidate: true },
-      campo('Tu nombre o los nombres que pagas', el('textarea', { class: INPUT + ' min-h-[96px]', id: 'a-nombre', maxlength: 660, placeholder: 'Ej.: Nuria García\nEj.: Lucía y Mateo si pagas por tus hijos', autocomplete: 'name' }), 'Uno por línea (o separados por comas). Si ya estás en la lista, escribe solo a las personas que pagas (por ejemplo, tus hijos); tu nombre se omite si lo repites.'),
+      campo('Nombre o nombres', el('textarea', { class: INPUT + ' min-h-[96px]', id: 'a-nombre', maxlength: 660, placeholder: 'Ej.: Nuria García\nEj.: Lucía y Mateo si pagas por tus hijos', autocomplete: 'name' }), 'Uno por línea (o separados por comas). Si ya estás en la lista, escribe solo a las personas que añades (por ejemplo, tus hijos); los nombres que ya existan se omiten.'),
       error,
       el('div', { class: 'flex gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
-        el('button', { type: 'submit', id: 'a-enviar', class: BTN_PRIMARY + ' flex-1' }, yaEstoy ? 'Añadir a la lista' : 'Apuntarme'),
+        el('button', { type: 'submit', id: 'a-enviar', class: BTN_PRIMARY + ' flex-1' }, 'Añadir a la lista'),
       ),
     );
     form.addEventListener('submit', async (e) => {
@@ -965,7 +960,7 @@ function abrirApuntarse() {
       if (nombres.length > MAX_NOMBRES_A_LA_VEZ) { error.textContent = `Puedes apuntar como máximo ${MAX_NOMBRES_A_LA_VEZ} personas a la vez.`; error.classList.remove('hidden'); return; }
       if (nombres.some((n) => n.length > 60)) { error.textContent = 'Cada nombre puede tener como máximo 60 caracteres.'; error.classList.remove('hidden'); return; }
       const btn = document.getElementById('a-enviar');
-      btn.disabled = true; btn.textContent = 'Apuntando…';
+      btn.disabled = true; btn.textContent = 'Añadiendo…';
       let r;
       try {
         r = await api(`/api/bote/${encodeURIComponent(S.tokenGrupo)}/apuntarse`, {
@@ -973,12 +968,12 @@ function abrirApuntarse() {
         });
       } catch {
         error.textContent = 'Sin conexión. No se ha podido apuntar; inténtalo de nuevo.';
-        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = yaEstoy ? 'Añadir a la lista' : 'Apuntarme';
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Añadir a la lista';
         return;
       }
       if (!r.ok) {
         error.textContent = r.json?.mensaje || mensajeError(r);
-        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Apuntarme';
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Añadir a la lista';
         if (r.status === 409) cargarPublico();
         return;
       }
@@ -989,7 +984,7 @@ function abrirApuntarse() {
       if (omitidos.length) {
         toast(`${creados.length} apuntado${creados.length === 1 ? '' : 's'}. Ya estaban: ${omitidos.map((o) => o.nombre).join(', ')}.`);
       } else if (creados.length === 1) {
-        toast('Apuntado. Ahora puedes avisar cuando pagues.');
+        toast('Añadido a la lista. Ahora puedes avisar cuando pagues.');
       } else {
         toast(`${creados.length} personas apuntadas. Marca «Ya he pagado» en cada una cuando pagues.`);
       }

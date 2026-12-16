@@ -203,17 +203,17 @@ try {
       await page.keyboard.press('Escape');
       await page.waitForSelector('[role=dialog]', { state: 'detached' });
       // apuntarse: vacío y red caída
-      await page.getByRole('button', { name: '¿No estás en la lista? Apúntate' }).click();
+      await page.getByRole('button', { name: '¿Falta alguien? Añadir persona' }).click();
       await page.waitForSelector('[role=dialog]');
-      await page.getByRole('button', { name: 'Apuntarme', exact: true }).click();
+      await page.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
       await page.waitForSelector('[role=dialog] [role=alert]:has-text("Escribe tu nombre.")');
       await page.fill('#a-nombre', 'Nuria');
       await page.route('**/apuntarse', (r) => r.abort());
-      await page.getByRole('button', { name: 'Apuntarme', exact: true }).click();
+      await page.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
       await page.waitForSelector('[role=dialog] [role=alert]:has-text("Sin conexión. No se ha podido apuntar")');
       await page.unroute('**/apuntarse');
       // reintento real tras quitar el bloqueo
-      await page.getByRole('button', { name: 'Apuntarme', exact: true }).click();
+      await page.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
       await page.waitForSelector('#lista-pub li:has-text("Nuria")');
     } finally { await ctx.close(); }
   });

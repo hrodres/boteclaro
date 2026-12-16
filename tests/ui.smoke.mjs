@@ -302,18 +302,18 @@ try {
     const p5 = await ctx5.newPage();
     p5.setDefaultTimeout(8000);
     await p5.goto(urlGrupo, { waitUntil: 'networkidle' });
-    await p5.getByRole('button', { name: '¿No estás en la lista? Apúntate' }).click();
+    await p5.getByRole('button', { name: '¿Falta alguien? Añadir persona' }).click();
     await p5.waitForSelector('[role=dialog]');
     await p5.fill('#a-nombre', 'Nuria Test');
-    await p5.getByRole('button', { name: 'Apuntarme', exact: true }).click();
+    await p5.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
     await p5.waitForSelector('[role=dialog]', { state: 'detached' });
     await p5.waitForSelector('#lista-pub li:has-text("Nuria Test")');
     const fila = p5.locator('#lista-pub li', { hasText: 'Nuria Test' });
     assert.match(await fila.innerText(), /Tú/);
     assert.match(await fila.innerText(), /Pendiente/);
-    assert.match(await p5.locator('#apuntarse-zona').innerText(), /Ya estás en la lista/);
+    assert.equal(await p5.getByRole('button', { name: '¿Falta alguien? Añadir persona' }).count(), 1);
     // ya listada, Elena puede añadir a sus hijos sin repetirse
-    await p5.getByRole('button', { name: 'Añadir hijos o personas que pagas' }).click();
+    await p5.getByRole('button', { name: '¿Falta alguien? Añadir persona' }).click();
     await p5.waitForSelector('#a-nombre');
     await p5.fill('#a-nombre', 'Nuria Test\nHijo Uno\nHija Dos');
     await p5.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
@@ -353,11 +353,11 @@ try {
     p6.setDefaultTimeout(8000);
     try {
       await p6.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
-      await p6.getByRole('button', { name: '¿No estás en la lista? Apúntate' }).click();
+      await p6.getByRole('button', { name: '¿Falta alguien? Añadir persona' }).click();
       await p6.waitForSelector('#a-nombre');
       // un nombre ya existe y otro repetido: se omiten y se crean los nuevos
       await p6.fill('#a-nombre', 'Lucía\nAna\nMateo, Lucía');
-      await p6.getByRole('button', { name: 'Apuntarme', exact: true }).click();
+      await p6.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
       await p6.waitForSelector('[role=dialog]', { state: 'detached' });
       await p6.waitForSelector('#lista-pub li:has-text("Lucía")');
       await p6.waitForSelector('#lista-pub li:has-text("Mateo")');
@@ -366,8 +366,47 @@ try {
       const filaMateo = await p6.locator('#lista-pub li', { hasText: 'Mateo' }).innerText();
       assert.match(filaLucia, /Tú/);
       assert.match(filaMateo, /Tú/);
-      assert.match(await p6.locator('#apuntarse-zona').innerText(), /Ya estás en la lista/);
+      assert.equal(await p6.getByRole('button', { name: '¿Falta alguien? Añadir persona' }).count(), 1);
     } finally { await ctx6.close(); }
+  });
+
+  await check('Elena (listada) añade 2 hijos y paga solo por ellos, no por ella', async () => {
+    const r = await fetch(base + '/api/botes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo: 'Fiesta Elena', descripcion: '', cuota_centavos: 1500,
+        plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Elena Vidal', 'Pablo'],
+      }),
+    });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    const ctxE = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const pE = await ctxE.newPage();
+    pE.setDefaultTimeout(8000);
+    try {
+      // móvil nuevo: no sabe que es Elena, pero el botón neutro está siempre
+      await pE.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      await pE.getByRole('button', { name: '¿Falta alguien? Añadir persona' }).click();
+      await pE.fill('#a-nombre', 'Lucía Vidal\nMateo Vidal');
+      await pE.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
+      await pE.waitForSelector('[role=dialog]', { state: 'detached' });
+      await pE.waitForSelector('#lista-pub li:has-text("Lucía Vidal")');
+      assert.equal(await pE.locator('#lista-pub li').count(), 4);
+      // paga solo por los hijos, no por ella
+      for (const hijo of ['Lucía Vidal', 'Mateo Vidal']) {
+        await pE.locator('#lista-pub li', { hasText: hijo }).getByRole('button', { name: 'Ya he pagado' }).click();
+        await pE.waitForSelector('[role=dialog]');
+        await pE.getByRole('button', { name: 'Avisar del pago' }).click();
+        await pE.waitForSelector('[role=dialog]', { state: 'detached' });
+        await pE.waitForSelector(`#lista-pub li:has-text("${hijo}") >> text=En revisión`);
+      }
+      const elena = await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).innerText();
+      assert.match(elena, /Pendiente/);
+      assert.ok(!elena.includes('Tú'));
+      assert.match(await pE.locator('#lista-pub li', { hasText: 'Lucía Vidal' }).innerText(), /Tú/);
+    } finally { await ctxE.close(); }
   });
 
   await check('cuenta atrás muestra segundos', async () => {
