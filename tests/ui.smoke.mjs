@@ -551,6 +551,84 @@ try {
     } finally { await ctxF.close(); }
   });
 
+  await check('unidad de la cuota: por familia cambia textos en público y panel, y el asistente la envía', async () => {
+    // 1) bote creado por API con unidad familia
+    const r = await fetch(base + '/api/botes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo: 'Fiesta de fin de curso', descripcion: '', cuota_centavos: 1500, unidad: 'familia',
+        plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Familia Ruiz', 'Familia Gómez'],
+      }),
+    });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    const ctxU = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const pU = await ctxU.newPage();
+    pU.setDefaultTimeout(8000);
+    try {
+      await pU.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      const txt = await pU.locator('main').innerText();
+      assert.match(txt, /Faltan 2 de 2 familias/);
+      assert.match(txt, /IMPORTE POR FAMILIA/i);
+      assert.match(txt, /2 familias/);
+      assert.equal(await pU.getByRole('button', { name: '¿Falta alguna familia? Añadir familia' }).count(), 1);
+      assert.ok(!/personas/.test(txt), 'no debe decir personas en un bote por familia: ' + txt.slice(0, 200));
+    } finally { await ctxU.close(); }
+
+    // 2) panel del organizador: contadores, botón y modal usan la unidad
+    const ctxO = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const pO = await ctxO.newPage();
+    pO.setDefaultTimeout(8000);
+    try {
+      await pO.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
+      await pO.fill('#pin', '123456');
+      await pO.getByRole('button', { name: 'Entrar' }).click();
+      await pO.waitForSelector('text=Copiar resumen para WhatsApp');
+      const tOrg = await pO.locator('main').innerText();
+      assert.match(tOrg, /2 familias/);
+      assert.match(tOrg, /fam\./);
+      await pO.getByRole('button', { name: 'Añadir familias' }).click();
+      await pO.waitForSelector('#a-nombres');
+      assert.match(await pO.locator('[role=dialog]').innerText(), /Nombre o nombres de la familia/);
+      await pO.getByRole('button', { name: 'Cancelar' }).click();
+      // editar bote: el selector de unidad viene en familia y se puede cambiar
+      await pO.getByRole('button', { name: 'Editar bote' }).click();
+      await pO.waitForSelector('#b-unidad');
+      assert.equal(await pO.locator('#b-unidad').inputValue(), 'familia');
+      await pO.locator('#b-unidad').selectOption('pareja');
+      await pO.getByRole('button', { name: 'Guardar cambios' }).click();
+      await pO.waitForSelector('[role=dialog]', { state: 'detached' });
+      await pO.waitForFunction(() => document.querySelector('main')?.innerText.includes('2 parejas'));
+    } finally { await ctxO.close(); }
+
+    // 3) el asistente de creación envía la unidad elegida
+    const ctxC = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const pC = await ctxC.newPage();
+    pC.setDefaultTimeout(8000);
+    try {
+      await pC.goto(base + '/', { waitUntil: 'networkidle' });
+      await pC.getByRole('button', { name: 'Crear un bote' }).click();
+      await pC.waitForSelector('#f-titulo');
+      assert.equal(await pC.locator('input[name=f-unidad]:checked').inputValue(), 'persona');
+      await pC.locator('input[name=f-unidad][value=familia]').check({ force: true });
+      await pC.fill('#f-titulo', 'Regalo con familia');
+      assert.match(await pC.locator('label:has(#f-cuota)').innerText(), /Cuota por familia/);
+      await pC.getByRole('button', { name: 'Siguiente' }).click();
+      await pC.getByRole('button', { name: 'Siguiente' }).click();
+      await pC.fill('#f-participantes', 'Familia Uno');
+      await pC.fill('#f-pin', '123456');
+      await pC.fill('#f-pin2', '123456');
+      await pC.getByRole('button', { name: 'Crear bote' }).click();
+      await pC.waitForSelector('text=Guarda estos dos enlaces');
+      const hrefGrupo = await pC.getByRole('link', { name: 'Abrir Enlace para el grupo' }).getAttribute('href');
+      const tok = new URL(hrefGrupo).searchParams.get('b');
+      const pub = await (await fetch(`${base}/api/bote/${tok}`)).json();
+      assert.equal(pub.unidad, 'familia');
+    } finally { await ctxC.close(); }
+  });
+
   await check('cuenta atrás muestra segundos', async () => {
     const ctx4 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
     const p4 = await ctx4.newPage();

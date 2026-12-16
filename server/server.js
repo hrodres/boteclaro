@@ -221,6 +221,10 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
     }
     return true;
   }
+  const UNIDADES = ['persona', 'familia', 'pareja'];
+  const unidadTxt = (bote) => ({ persona: 'persona', familia: 'familia', pareja: 'pareja' }[bote?.unidad] || 'persona');
+  const unidadPlural = (bote) => ({ persona: 'personas', familia: 'familias', pareja: 'parejas' }[bote?.unidad] || 'personas');
+
   const stmt = {
     boteByGrupo: db.prepare('SELECT * FROM botes WHERE token_grupo_hash = ? AND borrado_en IS NULL'),
     boteByOrg: db.prepare('SELECT * FROM botes WHERE token_org_hash = ? AND borrado_en IS NULL'),
@@ -306,6 +310,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         enlace_pago: bote.enlace_pago,
         organizador: bote.organizador,
         concepto: bote.concepto,
+        unidad: bote.unidad,
         creado_en: bote.creado_en,
         token_grupo: bote.token_grupo,
         es_demo: !!bote.es_demo,
@@ -368,6 +373,10 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const c = optStr(body.concepto ?? '', 80);
       if (c === null) errores.push('concepto'); else out.concepto = c;
     }
+    if (requireAll || body.unidad !== undefined) {
+      const u = body.unidad === undefined ? 'persona' : body.unidad;
+      if (!UNIDADES.includes(u)) errores.push('unidad'); else out.unidad = u;
+    }
     if (requireAll || body.pin !== undefined) {
       if (!validPin(body.pin)) errores.push('pin'); else out.pin = body.pin;
     }
@@ -380,12 +389,12 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
     const tokenOrg = newToken();
     const { hash, salt } = hashPin(input.pin);
     db.prepare(
-      `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago, organizador, concepto,
+      `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago, organizador, concepto, unidad,
         token_grupo, token_grupo_hash, token_org_hash, pin_hash, pin_salt, creado_en)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(
       id, input.titulo, input.descripcion, input.cuota_centavos, input.plazo,
-      input.bizum, input.enlace_pago, input.organizador ?? '', input.concepto ?? '',
+      input.bizum, input.enlace_pago, input.organizador ?? '', input.concepto ?? '', input.unidad ?? 'persona',
       tokenGrupo, sha256(tokenGrupo), sha256(tokenOrg), hash, salt, nowIso()
     );
     addAudit(db, id, null, 'bote_creado', demo ? 'Bote de demostración' : 'Bote creado', 'organizador');
@@ -462,6 +471,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         enlace_pago: bote.enlace_pago,
         organizador: bote.organizador,
         concepto: bote.concepto,
+        unidad: bote.unidad,
         counts: counts(rows),
         participantes: rows.map(publicParticipante),
         ahora: nowIso(),
@@ -485,11 +495,11 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const p = stmt.participante.get(pid, bote.id);
       if (!p) return fail(res, 404, 'no_encontrado');
       if (p.estado === 'no_paga') {
-        return fail(res, 409, 'estado_invalido', { mensaje: 'Esta persona está marcada como «No paga» en este bote.' });
+        return fail(res, 409, 'estado_invalido', { mensaje: `Esta ${unidadTxt(bote)} está marcada como «No paga» en este bote.` });
       }
       if (p.estado !== 'pendiente') {
         return fail(res, 409, 'ya_avisado', {
-          mensaje: 'Otra persona ya avisó de este pago. El organizador lo está revisando.',
+          mensaje: `Otra ${unidadTxt(bote)} ya avisó de este pago. El organizador lo está revisando.`,
         });
       }
       const ts = nowIso();
@@ -501,7 +511,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       ).run(metodo, nota, notaPublica, ts, bote.cuota_centavos, fuera, pid, bote.id);
       if (r.changes !== 1) {
         return fail(res, 409, 'ya_avisado', {
-          mensaje: 'Otra persona ya avisó de este pago. El organizador lo está revisando.',
+          mensaje: `Otra ${unidadTxt(bote)} ya avisó de este pago. El organizador lo está revisando.`,
         });
       }
       addAudit(db, bote.id, pid, 'aviso_pago', `${p.nombre} avisa: ${metodo}${fuera ? ' (fuera de plazo)' : ''}`, 'participante', ts);
@@ -525,8 +535,8 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (p.estado !== 'pendiente') {
         return fail(res, 409, 'estado_invalido', {
           mensaje: p.estado === 'no_paga'
-            ? 'Esta persona ya está marcada como «No paga».'
-            : 'Esta persona ya tiene un pago avisado o verificado.',
+            ? `Esta ${unidadTxt(bote)} ya está marcada como «No paga».`
+            : `Esta ${unidadTxt(bote)} ya tiene un pago avisado o verificado.`,
         });
       }
       const notaFinal = body.nota === undefined ? p.nota : notaRaw;
@@ -566,7 +576,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
 
       const rows = stmt.participantes.all(bote.id);
       if (rows.length >= MAX_PARTICIPANTES) {
-        return fail(res, 409, 'lleno', { mensaje: 'La lista está llena (50 personas como máximo).' });
+        return fail(res, 409, 'lleno', { mensaje: `La lista está llena (50 ${unidadPlural(bote)} como máximo).` });
       }
       const existentes = new Set(rows.map((p) => normNombre(p.nombre)));
       const ts = nowIso();
@@ -586,7 +596,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       }
       if (creados.length === 0) {
         if (omitidos.some((o) => o.motivo === 'lleno')) {
-          return fail(res, 409, 'lleno', { mensaje: 'La lista está llena (50 personas como máximo).' });
+          return fail(res, 409, 'lleno', { mensaje: `La lista está llena (50 ${unidadPlural(bote)} como máximo).` });
         }
         return fail(res, 409, 'ya_existe', {
           mensaje: nombres.length === 1
@@ -763,7 +773,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         const sets = [];
         const vals = [];
         const cambios = [];
-        for (const k of ['titulo', 'descripcion', 'cuota_centavos', 'plazo', 'bizum', 'enlace_pago', 'organizador', 'concepto']) {
+        for (const k of ['titulo', 'descripcion', 'cuota_centavos', 'plazo', 'bizum', 'enlace_pago', 'organizador', 'concepto', 'unidad']) {
           if (out[k] !== undefined) {
             sets.push(`${k} = ?`);
             vals.push(out[k]);

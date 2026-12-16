@@ -63,6 +63,33 @@ const ESTADOS = {
 
 const METODOS = { bizum: 'Bizum', efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
 
+// La cuota puede ser por persona, por familia o por pareja. Solo cambia el texto
+// que rodea a cada fila; el cálculo (una fila = un pago) es siempre el mismo.
+const UNIDADES = {
+  persona: {
+    label: 'Por persona', por: 'por persona', plural: 'personas', corto: 'pers.',
+    cada: 'Cada persona', faltaAlguien: '¿Falta alguien? Añadir persona', anadirTitulo: 'Añadir personas',
+    anadirNombre: 'Nombre o nombres', anadirUno: 'nombre',
+    noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
+    filaNoPaga: 'Esta persona no paga en este bote',
+  },
+  familia: {
+    label: 'Por familia', por: 'por familia', plural: 'familias', corto: 'fam.',
+    cada: 'Cada familia', faltaAlguien: '¿Falta alguna familia? Añadir familia', anadirTitulo: 'Añadir familias',
+    anadirNombre: 'Nombre o nombres de la familia', anadirUno: 'familia',
+    noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
+    filaNoPaga: 'Esta familia no paga en este bote',
+  },
+  pareja: {
+    label: 'Por pareja', por: 'por pareja', plural: 'parejas', corto: 'parejas',
+    cada: 'Cada pareja', faltaAlguien: '¿Falta alguna pareja? Añadir pareja', anadirTitulo: 'Añadir parejas',
+    anadirNombre: 'Nombre o nombres de la pareja', anadirUno: 'pareja',
+    noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
+    filaNoPaga: 'Esta pareja no paga en este bote',
+  },
+};
+const unidadDe = (bote) => UNIDADES[bote?.unidad] || UNIDADES.persona;
+
 // ------------------------------------------------------------------ utilidades DOM
 function el(tag, attrs, ...kids) {
   const n = document.createElement(tag);
@@ -516,7 +543,7 @@ function nuevoCrear() {
   base.setHours(20, 0, 0, 0);
   return {
     step: 1, error: null,
-    datos: { titulo: '', descripcion: '', organizador: '', cuota: '15', plazo: toLocalInput(base.toISOString()), bizum: '', concepto: '', enlace_pago: '', participantes: '', pin: '', pin2: '' },
+    datos: { titulo: '', descripcion: '', organizador: '', cuota: '15', unidad: 'persona', plazo: toLocalInput(base.toISOString()), bizum: '', concepto: '', enlace_pago: '', participantes: '', pin: '', pin2: '' },
   };
 }
 
@@ -532,7 +559,14 @@ function renderCreate(app) {
       campo('Título', el('input', { class: INPUT, id: 'f-titulo', maxlength: 80, placeholder: 'Regalo Profe Laura - 3ºB', value: d.titulo, autocomplete: 'off' }), 'Lo que verá todo el mundo.'),
       campo('Descripción breve (opcional)', el('textarea', { class: INPUT + ' min-h-[88px]', id: 'f-desc', maxlength: 500, placeholder: 'Para qué es el bote, detalles útiles…', value: d.descripcion })),
       campo('Organiza (opcional)', el('input', { class: INPUT, id: 'f-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: d.organizador, autocomplete: 'off' }), 'Nombre de quien lleva el bote. Se muestra en la ficha pública.'),
-      campo('Cuota por persona (€)', el('input', { class: INPUT, id: 'f-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: d.cuota }), 'Cada participante sabrá exactamente cuánto le toca.'),
+      campo('¿La cuota es por…?', el('div', { class: 'grid grid-cols-3 gap-2', role: 'radiogroup', 'aria-label': 'La cuota es por' },
+        ...Object.entries(UNIDADES).map(([val, u]) =>
+          el('label', { class: 'block cursor-pointer' },
+            el('input', { type: 'radio', name: 'f-unidad', value: val, class: 'peer sr-only', checked: d.unidad === val, onchange: () => { leerPaso(c); d.unidad = val; render(); } }),
+            el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-1 text-center text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, u.label),
+          )),
+      ), 'Cada fila de la lista será una persona, una familia o una pareja y pagará la cuota entera.'),
+      campo(`Cuota ${unidadDe(d).por} (€)`, el('input', { class: INPUT, id: 'f-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: d.cuota }), `${unidadDe(d).cada} sabrá exactamente cuánto le toca.`),
     );
   } else if (c.step === 2) {
     contenido.append(
@@ -573,6 +607,7 @@ function renderCreate(app) {
       const cuota = Math.round(Number(d.cuota) * 100);
       const body = {
         titulo: d.titulo.trim(), descripcion: d.descripcion.trim(), cuota_centavos: cuota,
+        unidad: d.unidad,
         plazo: new Date(d.plazo).toISOString(), bizum: d.bizum.trim(), enlace_pago: d.enlace_pago.trim(),
         organizador: d.organizador.trim(), concepto: d.concepto.trim(),
         pin: d.pin, participantes: d.participantes.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
@@ -617,6 +652,8 @@ function leerPaso(c, validar = false) {
   const d = c.datos;
   if (c.step === 1) {
     d.titulo = v('f-titulo'); d.descripcion = v('f-desc'); d.organizador = v('f-organizador'); d.cuota = v('f-cuota');
+    const selUnidad = document.querySelector('input[name="f-unidad"]:checked');
+    if (selUnidad) d.unidad = selUnidad.value;
     if (!validar) return true;
     if (!d.titulo.trim()) { c.error = 'Pon un título al bote.'; return false; }
     const cuota = Number(d.cuota);
@@ -708,6 +745,7 @@ function renderPublic(app) {
   }
   const p = S.pub;
   const c = p.counts;
+  const u = unidadDe(p);
   const hechos = c.total - c.pendientes;
   const pctPagado = c.total ? Math.round((c.verificados + c.en_revision) / c.total * 100) : 0;
   const conceptoPago = (p.concepto || p.titulo || '').trim();
@@ -716,7 +754,7 @@ function renderPublic(app) {
     el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),
     el('div', { class: 'mt-3 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-100' },
       el('div', { class: 'flex items-baseline justify-between gap-2' },
-        el('span', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, 'Importe por persona'),
+        el('span', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, `Importe ${u.por}`),
         el('span', { class: 'text-2xl font-extrabold tabular-nums tracking-tight text-emerald-800' }, money(p.cuota_centavos)),
       ),
       (p.bizum || p.enlace_pago)
@@ -786,14 +824,14 @@ function renderPublic(app) {
           el('div', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, 'Te toca poner'),
           el('div', { class: 'flex items-baseline justify-between gap-2' },
             el('div', { class: 'text-3xl font-extrabold tracking-tight text-emerald-800' }, money(p.cuota_centavos)),
-            el('div', { class: 'text-xs font-medium text-emerald-800/80' }, 'por persona'),
+            el('div', { class: 'text-xs font-medium text-emerald-800/80' }, u.por),
           ),
         ),
         el('div', { class: 'mt-4' }, construirCountdown()),
       ),
       el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
         el('div', { class: 'flex items-baseline justify-between gap-2' },
-          el('h2', { class: 'text-base font-bold tracking-tight' }, c.pendientes === 0 ? '¡Ya está todo el mundo!' : `Faltan ${c.pendientes} de ${c.total} personas`),
+          el('h2', { class: 'text-base font-bold tracking-tight' }, c.pendientes === 0 ? '¡Ya está todo el mundo!' : `Faltan ${c.pendientes} de ${c.total} ${u.plural}`),
           c.en_revision ? el('span', { class: 'text-xs font-medium text-amber-700' }, `${c.en_revision} en revisión`) : null,
         ),
         el('div', { class: 'mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-stone-200', role: 'img', 'aria-label': `${c.verificados} verificados, ${c.en_revision} en revisión, ${c.pendientes} pendientes de ${c.total}` },
@@ -806,7 +844,7 @@ function renderPublic(app) {
       el('section', null,
         el('div', { class: 'mb-2 flex items-center justify-between px-1' },
           el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
-          el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas${c.no_pagan ? ` · ${c.no_pagan} no paga${c.no_pagan === 1 ? '' : 'n'}` : ''}`),
+          el('span', { class: 'text-xs text-stone-500' }, `${c.total} ${u.plural}${c.no_pagan ? ` · ${u.noPaga(c.no_pagan)}` : ''}`),
         ),
         el('div', { class: 'relative' },
           el('span', { class: 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400' }, icon('search', 'h-4 w-4')),
@@ -818,8 +856,8 @@ function renderPublic(app) {
           const lleno = p.participantes.length >= 50;
           return el('div', { id: 'apuntarse-zona', class: 'mt-3 flex flex-col items-center gap-1 px-1' },
             lleno
-              ? el('p', { class: 'text-xs text-stone-500' }, 'La lista está llena (50 personas).')
-              : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), '¿Falta alguien? Añadir persona'),
+              ? el('p', { class: 'text-xs text-stone-500' }, `La lista está llena (50 ${u.plural}).`)
+              : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), u.faltaAlguien),
           );
         })(),
       ),
@@ -874,7 +912,7 @@ function filaPublica(x) {
       ),
       el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
       detalles.length ? el('div', { class: 'mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-500' }, detalles)
-        : el('div', { class: 'mt-1 text-xs text-stone-500' }, x.estado === 'no_paga' ? 'Esta persona no paga en este bote' : 'Aún no ha avisado'),
+        : el('div', { class: 'mt-1 text-xs text-stone-500' }, x.estado === 'no_paga' ? unidadDe(S.pub).filaNoPaga : 'Aún no ha avisado'),
       x.nota_publica ? el('p', { class: 'mt-1.5 rounded-xl bg-white/70 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200/70' }, `«${x.nota_publica}»`) : null,
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
@@ -1008,11 +1046,12 @@ function separarNombres(texto) {
 }
 
 function abrirApuntarse() {
+  const u = unidadDe(S.pub);
   abrirModal((panel) => {
     modalHeader(panel, 'Añadir a la lista', 'Escribe los nombres tal como os conoce el grupo');
     const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
     const form = el('form', { class: 'space-y-4', novalidate: true },
-      campo('Nombre o nombres', el('textarea', { class: INPUT + ' min-h-[96px]', id: 'a-nombre', maxlength: 660, placeholder: 'Ej.: Nuria García\nEj.: Lucía y Mateo si pagas por tus hijos', autocomplete: 'name' }), 'Uno por línea (o separados por comas). Si ya estás en la lista, escribe solo a las personas que añades (por ejemplo, tus hijos); los nombres que ya existan se omiten.'),
+      campo(u.anadirNombre, el('textarea', { class: INPUT + ' min-h-[96px]', id: 'a-nombre', maxlength: 660, placeholder: 'Ej.: Nuria García\nEj.: Lucía y Mateo si pagas por tus hijos', autocomplete: 'name' }), 'Uno por línea (o separados por comas). Si ya estás en la lista, escribe solo a las personas que añades (por ejemplo, tus hijos); los nombres que ya existan se omiten.'),
       error,
       el('div', { class: 'flex gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
@@ -1024,7 +1063,7 @@ function abrirApuntarse() {
       error.classList.add('hidden');
       const nombres = separarNombres(document.getElementById('a-nombre').value);
       if (!nombres.length) { error.textContent = 'Escribe tu nombre.'; error.classList.remove('hidden'); return; }
-      if (nombres.length > MAX_NOMBRES_A_LA_VEZ) { error.textContent = `Puedes apuntar como máximo ${MAX_NOMBRES_A_LA_VEZ} personas a la vez.`; error.classList.remove('hidden'); return; }
+      if (nombres.length > MAX_NOMBRES_A_LA_VEZ) { error.textContent = `Puedes apuntar como máximo ${MAX_NOMBRES_A_LA_VEZ} ${u.plural} a la vez.`; error.classList.remove('hidden'); return; }
       if (nombres.some((n) => n.length > 60)) { error.textContent = 'Cada nombre puede tener como máximo 60 caracteres.'; error.classList.remove('hidden'); return; }
       const btn = document.getElementById('a-enviar');
       btn.disabled = true; btn.textContent = 'Añadiendo…';
@@ -1053,7 +1092,7 @@ function abrirApuntarse() {
       } else if (creados.length === 1) {
         toast('Añadido a la lista. Pulsa «Avisar» en su fila cuando pagues.');
       } else {
-        toast(`${creados.length} personas apuntadas. Pulsa «Avisar» en la fila de cada una.`);
+        toast(`${creados.length} ${u.plural} apuntadas. Pulsa «Avisar» en la fila de cada una.`);
       }
       await cargarPublico();
     });
@@ -1219,6 +1258,7 @@ function renderOrg(app) {
   }
   const d = S.org;
   const b = d.bote, c = d.counts, m = d.dinero;
+  const u = unidadDe(b);
   const total = Math.max(1, m.total_centavos);
   const pct = (v) => Math.round((v / total) * 100);
 
@@ -1234,17 +1274,17 @@ function renderOrg(app) {
       el('div', { class: 'rounded-2xl bg-emerald-50 p-2.5 ring-1 ring-emerald-100' },
         el('div', { class: 'text-[11px] font-semibold text-emerald-700' }, 'Verificado'),
         el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-emerald-800' }, money(m.verificado_centavos)),
-        el('div', { class: 'text-[11px] text-emerald-700/80' }, `${c.verificados} pers.`),
+        el('div', { class: 'text-[11px] text-emerald-700/80' }, `${c.verificados} ${u.corto}`),
       ),
       el('div', { class: 'rounded-2xl bg-amber-50 p-2.5 ring-1 ring-amber-100' },
         el('div', { class: 'text-[11px] font-semibold text-amber-700' }, 'En revisión'),
         el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-amber-800' }, money(m.en_revision_centavos)),
-        el('div', { class: 'text-[11px] text-amber-700/80' }, `${c.en_revision} pers.`),
+        el('div', { class: 'text-[11px] text-amber-700/80' }, `${c.en_revision} ${u.corto}`),
       ),
       el('div', { class: 'rounded-2xl bg-stone-100 p-2.5 ring-1 ring-stone-200' },
         el('div', { class: 'text-[11px] font-semibold text-stone-600' }, 'Pendiente'),
         el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-stone-800' }, money(m.pendiente_centavos)),
-        el('div', { class: 'text-[11px] text-stone-500' }, `${c.pendientes} pers.`),
+        el('div', { class: 'text-[11px] text-stone-500' }, `${c.pendientes} ${u.corto}`),
       ),
     ),
     el('div', { class: 'mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-stone-200', role: 'img', 'aria-label': `Verificado ${pct(m.verificado_centavos)} %, en revisión ${pct(m.en_revision_centavos)} %, pendiente ${pct(m.pendiente_centavos)} %` },
@@ -1270,7 +1310,7 @@ function renderOrg(app) {
       el('div', null,
         el('p', { class: 'mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500' }, 'Gestionar el bote'),
         el('div', { class: 'grid grid-cols-2 gap-2' },
-          el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), 'Añadir personas'),
+          el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), u.anadirTitulo),
           el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirEditarBote }, icon('edit', 'h-4 w-4'), 'Editar bote'),
         ),
       ),
@@ -1295,7 +1335,7 @@ function renderOrg(app) {
   const seccionLista = el('section', null,
     el('div', { class: 'mb-2 flex items-center justify-between px-1' },
       el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
-      el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas${c.no_pagan ? ` · ${c.no_pagan} no paga${c.no_pagan === 1 ? '' : 'n'}` : ''}`),
+      el('span', { class: 'text-xs text-stone-500' }, `${c.total} ${u.plural}${c.no_pagan ? ` · ${u.noPaga(c.no_pagan)}` : ''}`),
     ),
     filtrosOrg,
     cont,
@@ -1520,10 +1560,11 @@ function abrirEditarParticipante(x) {
 
 function abrirAnadir() {
   abrirModal((panel) => {
-    modalHeader(panel, 'Añadir participantes', 'Uno por línea o separados por saltos de línea');
+    modalHeader(panel, UNIDADES[S.org.bote.unidad]?.anadirTitulo || 'Añadir participantes', 'Uno por línea o separados por saltos de línea');
     const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    const u = unidadDe(S.org.bote);
     const form = el('form', { class: 'space-y-4', novalidate: true },
-      campo('Nombres', el('textarea', { class: INPUT + ' min-h-[140px]', id: 'a-nombres', placeholder: 'Ana Ruiz\nLuis Gómez\nMarta Serrano' }), 'Los nombres repetidos (aunque cambien mayúsculas o tildes) se ignoran.'),
+      campo(u.anadirNombre, el('textarea', { class: INPUT + ' min-h-[140px]', id: 'a-nombres', placeholder: 'Ana Ruiz\nLuis Gómez\nMarta Serrano' }), 'Los nombres repetidos (aunque cambien mayúsculas o tildes) se ignoran.'),
       err,
       el('div', { class: 'flex gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
@@ -1559,7 +1600,10 @@ function abrirEditarBote() {
       campo('Título', el('input', { class: INPUT, id: 'b-titulo', maxlength: 80, value: b.titulo })),
       campo('Descripción', el('textarea', { class: INPUT + ' min-h-[72px]', id: 'b-desc', maxlength: 500, value: b.descripcion })),
       campo('Organiza', el('input', { class: INPUT, id: 'b-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: b.organizador })),
-      campo('Cuota por persona (€)', el('input', { class: INPUT + (cuotaBloqueada ? ' bg-stone-100 text-stone-500' : ''), id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2), disabled: cuotaBloqueada }), cuotaBloqueada ? 'Hay pagos registrados: la cuota ya no se puede cambiar. Si necesitas otra cuota, crea un bote nuevo.' : 'Lo ya verificado conserva el importe con el que se registró.'),
+      campo('¿La cuota es por…?', el('select', { class: INPUT, id: 'b-unidad' },
+        ...Object.entries(UNIDADES).map(([val, uo]) => el('option', { value: val, selected: b.unidad === val }, uo.label)),
+      ), 'Solo cambia el texto de la lista (persona, familia o pareja); cada fila sigue siendo un pago.'),
+      campo(`Cuota ${unidadDe(b).por} (€)`, el('input', { class: INPUT + (cuotaBloqueada ? ' bg-stone-100 text-stone-500' : ''), id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2), disabled: cuotaBloqueada }), cuotaBloqueada ? 'Hay pagos registrados: la cuota ya no se puede cambiar. Si necesitas otra cuota, crea un bote nuevo.' : 'Lo ya verificado conserva el importe con el que se registró.'),
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'b-plazo', type: 'datetime-local', value: toLocalInput(b.plazo) })),
       campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
       campo('Concepto del pago', el('input', { class: INPUT, id: 'b-concepto', maxlength: 80, placeholder: 'Si lo dejas vacío, se usa el título', value: b.concepto })),
@@ -1590,6 +1634,7 @@ function abrirEditarBote() {
       if (pin && !/^\d{6,12}$/.test(pin)) { err.textContent = 'El PIN debe tener entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
       const body = {
         titulo, descripcion: document.getElementById('b-desc').value.trim(),
+        unidad: document.getElementById('b-unidad').value,
         ...(cuotaBloqueada ? {} : { cuota_centavos: Math.round(cuota * 100) }),
         plazo: new Date(plazo).toISOString(),
         bizum: document.getElementById('b-bizum').value.trim(), enlace_pago: document.getElementById('b-enlace').value.trim(),
@@ -1652,7 +1697,7 @@ function resumenWhatsApp(d) {
   if (b.descripcion) lines.push(b.descripcion);
   if (b.organizador) lines.push(`Organiza: ${b.organizador}`);
   lines.push('');
-  lines.push(`💶 Cuota: ${money(b.cuota_centavos)} por persona`);
+  lines.push(`💶 Cuota: ${money(b.cuota_centavos)} ${unidadDe(b).por}`);
   if (b.bizum && b.concepto) lines.push(`📝 Concepto: ${b.concepto}`);
   lines.push(`⏳ ${plazo} · hasta el ${fechaCorta(b.plazo)}`);
   if (b.bizum) lines.push(`📱 Bizum: ${b.bizum}`);

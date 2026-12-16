@@ -17,6 +17,7 @@ export function openDb(file) {
   if (!cols.includes('token_grupo')) db.exec("ALTER TABLE botes ADD COLUMN token_grupo TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('organizador')) db.exec("ALTER TABLE botes ADD COLUMN organizador TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('concepto')) db.exec("ALTER TABLE botes ADD COLUMN concepto TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes('unidad')) db.exec("ALTER TABLE botes ADD COLUMN unidad TEXT NOT NULL DEFAULT 'persona'");
   const pcols = db.prepare('PRAGMA table_info(participantes)').all().map((c) => c.name);
   if (!pcols.includes('apuntado')) db.exec('ALTER TABLE participantes ADD COLUMN apuntado INTEGER NOT NULL DEFAULT 0');
   // Migración: añadir el estado 'no_paga' al CHECK de participantes (SQLite no permite ALTER CHECK).

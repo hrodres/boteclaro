@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS botes (
   enlace_pago TEXT NOT NULL DEFAULT '',
   organizador TEXT NOT NULL DEFAULT '',  -- quién organiza, visible en la ficha
   concepto TEXT NOT NULL DEFAULT '',     -- concepto de pago; vacío = usar el título
+  unidad TEXT NOT NULL DEFAULT 'persona', -- persona | familia | pareja (etiqueta de cada fila)
   token_grupo TEXT NOT NULL DEFAULT '',   -- en claro: el organizador lo necesita para compartir el enlace
   token_grupo_hash TEXT NOT NULL UNIQUE,
   token_org_hash TEXT NOT NULL UNIQUE,

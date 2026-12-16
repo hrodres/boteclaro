@@ -446,6 +446,53 @@ test('organizador y concepto: se crean, se editan y salen en la vista pública',
   } finally { await close(); }
 });
 
+test('unidad de la cuota: persona por defecto, familia/pareja válidas, inválida 400 y editable', async () => {
+  const { call, close } = await start();
+  try {
+    // por defecto: persona
+    const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: ['Ana'] }) });
+    assert.equal(r.status, 201);
+    let pub = await call(`/api/bote/${r.json.token_grupo}`);
+    assert.equal(pub.json.unidad, 'persona');
+
+    // familia explícita: sale en público y en el panel
+    const r2 = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'familia', participantes: ['Familia García'] }) });
+    assert.equal(r2.status, 201);
+    pub = await call(`/api/bote/${r2.json.token_grupo}`);
+    assert.equal(pub.json.unidad, 'familia');
+    // pareja también vale
+    const r3 = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'pareja' }) });
+    assert.equal(r3.status, 201);
+
+    // valor inválido → 400 con campo unidad
+    const mal = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'grupo' }) });
+    assert.equal(mal.status, 400);
+    assert.ok(mal.json.campos.includes('unidad'));
+
+    // el organizador puede cambiarla y se refleja en público y panel
+    const { cookie, grupo } = await createWithOrg(call, { unidad: 'persona' });
+    const patch = await call('/api/org/bote', { method: 'PATCH', cookie, body: { unidad: 'pareja' } });
+    assert.equal(patch.status, 200);
+    assert.equal(patch.json.bote.unidad, 'pareja');
+    pub = await call(`/api/bote/${grupo}`);
+    assert.equal(pub.json.unidad, 'pareja');
+    const malPatch = await call('/api/org/bote', { method: 'PATCH', cookie, body: { unidad: 'nada' } });
+    assert.equal(malPatch.status, 400);
+
+    // los mensajes de servidor usan la unidad (ya marcada No paga / duplicado)
+    const b = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'familia', participantes: ['Familia Ruiz'] }) });
+    const tok = b.json.token_grupo;
+    const fam = (await call(`/api/bote/${tok}`)).json.participantes[0];
+    assert.equal((await call(`/api/bote/${tok}/apuntarse`, { method: 'POST', body: { nombre: 'familia ruiz' } })).status, 409);
+    const login = await call('/api/org/sesion', { method: 'POST', body: { token: b.json.token_organizador, pin: '123456' } });
+    const ck = login.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call(`/api/org/participantes/${fam.id}`, { method: 'PATCH', cookie: ck, body: { estado: 'no_paga' } })).status, 200);
+    const aviso = await call(`/api/bote/${tok}/avisos`, { method: 'POST', body: { participante_id: fam.id, metodo: 'bizum' } });
+    assert.equal(aviso.status, 409);
+    assert.match(aviso.json.mensaje, /Esta familia está marcada como «No paga»/);
+  } finally { await close(); }
+});
+
 test('autoapuntado: crea participante, rechaza duplicados y respeta el tope de 50', async () => {
   // esta prueba hace 50 altas seguidas: subimos el límite por IP solo aquí
   const { call, close } = await start({ rateLimits: { apuntarse: { max: 100 } } });

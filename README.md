@@ -30,8 +30,11 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 
 **Vista participante** (`/?b=<token>`, pensada para móvil)
 
-- Título, descripción, quién organiza (opcional), cuota por persona y cuenta
-  atrás en días, horas, minutos y segundos. Naranja si queda menos de 24 h, roja
+- Título, descripción, quién organiza (opcional), cuota y unidad de la cuota
+  (por persona, por familia o por pareja) y cuenta atrás en días, horas,
+  minutos y segundos. La unidad solo adapta el texto («Faltan 2 de 2
+  familias», «Importe por familia», «Añadir familia»): cada fila siempre es
+  un pago de una cuota entera. Naranja si queda menos de 24 h, roja
   si venció.
 - El plazo máximo es de 30 días desde que se crea el bote (se valida también al
   editarlo).
@@ -84,7 +87,8 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   cuota es por hijo), y se puede revertir a Pendiente. En la vista pública
   aparece como «No paga» y sin botón «Avisar».
 - Añadir participantes de uno en uno o pegando varios nombres, sin duplicados.
-- Editar título, descripción, organiza, cuota, plazo, Bizum, concepto, enlace y PIN.
+- Editar título, descripción, organiza, unidad de la cuota (por persona,
+  familia o pareja), cuota, plazo, Bizum, concepto, enlace y PIN.
 - Copiar resumen para WhatsApp con iconos, cuota, plazo, datos de pago, lista
   por estado y enlace del grupo.
 - Marca «Se apuntó» en los participantes que se añadieron ellos mismos.
@@ -94,7 +98,7 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 
 **Portada** (`/`)
 
-- Crear un bote en tres pasos (el bote, plazo y pago, personas y PIN) y obtener
+- Crear un bote en tres pasos (el bote con la unidad de cuota, plazo y pago, personas y PIN) y obtener
   los dos enlaces: el del grupo y el secreto de organizador.
 - Ver el bote de ejemplo si la instalación lo tiene sembrado.
 
