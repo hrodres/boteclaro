@@ -221,9 +221,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
     }
     return true;
   }
-  const UNIDADES = ['persona', 'familia', 'pareja'];
-  const unidadTxt = (bote) => ({ persona: 'persona', familia: 'familia', pareja: 'pareja' }[bote?.unidad] || 'persona');
-  const unidadPlural = (bote) => ({ persona: 'personas', familia: 'familias', pareja: 'parejas' }[bote?.unidad] || 'personas');
+  const UNIDADES = ['persona', 'familia', 'pareja', 'grupo'];
+  const unidadTxt = (bote) => ({ persona: 'persona', familia: 'familia', pareja: 'pareja', grupo: 'grupo' }[bote?.unidad] || 'persona');
+  const unidadPlural = (bote) => ({ persona: 'personas', familia: 'familias', pareja: 'parejas', grupo: 'grupos' }[bote?.unidad] || 'personas');
 
   const stmt = {
     boteByGrupo: db.prepare('SELECT * FROM botes WHERE token_grupo_hash = ? AND borrado_en IS NULL'),

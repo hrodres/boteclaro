@@ -259,8 +259,8 @@ try {
     const txtPub = await p2.locator('main').innerText();
     assert.match(txtPub, /Faltan 2 de 2 personas/);
     assert.match(txtPub, /Organiza: Héctor/);
-    assert.match(txtPub, /CONCEPTO[\s\S]*Cena fin de año/i);
-    assert.match(txtPub, /Envía el importe exacto con ese concepto/);
+    assert.match(txtPub, /PON DE CONCEPTO[\s\S]*Cena fin de año/i);
+    assert.match(txtPub, /Así el organizador reconoce tu pago/);
     await ctx2.close();
   });
 
@@ -571,7 +571,7 @@ try {
       await pU.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
       const txt = await pU.locator('main').innerText();
       assert.match(txt, /Faltan 2 de 2 familias/);
-      assert.match(txt, /IMPORTE POR FAMILIA/i);
+      assert.match(txt, /Paga 15,00\s?€ por familia/);
       assert.match(txt, /2 familias/);
       assert.equal(await pU.getByRole('button', { name: '¿Falta alguna familia? Añadir familia' }).count(), 1);
       assert.ok(!/personas/.test(txt), 'no debe decir personas en un bote por familia: ' + txt.slice(0, 200));

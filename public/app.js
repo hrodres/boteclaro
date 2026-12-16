@@ -87,6 +87,13 @@ const UNIDADES = {
     noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
     filaNoPaga: 'Esta pareja no paga en este bote',
   },
+  grupo: {
+    label: 'Por grupo', por: 'por grupo', plural: 'grupos', corto: 'grupos',
+    cada: 'Cada grupo', faltaAlguien: '¿Falta algún grupo? Añadir grupo', anadirTitulo: 'Añadir grupos',
+    anadirNombre: 'Nombre o nombres del grupo', anadirUno: 'grupo',
+    noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
+    filaNoPaga: 'Este grupo no paga en este bote',
+  },
 };
 const unidadDe = (bote) => UNIDADES[bote?.unidad] || UNIDADES.persona;
 
@@ -559,13 +566,13 @@ function renderCreate(app) {
       campo('Título', el('input', { class: INPUT, id: 'f-titulo', maxlength: 80, placeholder: 'Regalo Profe Laura - 3ºB', value: d.titulo, autocomplete: 'off' }), 'Lo que verá todo el mundo.'),
       campo('Descripción breve (opcional)', el('textarea', { class: INPUT + ' min-h-[88px]', id: 'f-desc', maxlength: 500, placeholder: 'Para qué es el bote, detalles útiles…', value: d.descripcion })),
       campo('Organiza (opcional)', el('input', { class: INPUT, id: 'f-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: d.organizador, autocomplete: 'off' }), 'Nombre de quien lleva el bote. Se muestra en la ficha pública.'),
-      campo('¿La cuota es por…?', el('div', { class: 'grid grid-cols-3 gap-2', role: 'radiogroup', 'aria-label': 'La cuota es por' },
+      campo('¿La cuota es por…?', el('div', { class: 'grid grid-cols-2 gap-2', role: 'radiogroup', 'aria-label': 'La cuota es por' },
         ...Object.entries(UNIDADES).map(([val, u]) =>
           el('label', { class: 'block cursor-pointer' },
             el('input', { type: 'radio', name: 'f-unidad', value: val, class: 'peer sr-only', checked: d.unidad === val, onchange: () => { leerPaso(c); d.unidad = val; render(); } }),
             el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-1 text-center text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, u.label),
           )),
-      ), 'Cada fila de la lista será una persona, una familia o una pareja y pagará la cuota entera.'),
+      ), 'Cada fila de la lista será una persona, una familia, una pareja o un grupo y pagará la cuota entera.'),
       campo(`Cuota ${unidadDe(d).por} (€)`, el('input', { class: INPUT, id: 'f-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: d.cuota }), `${unidadDe(d).cada} sabrá exactamente cuánto le toca.`),
     );
   } else if (c.step === 2) {
@@ -750,41 +757,50 @@ function renderPublic(app) {
   const pctPagado = c.total ? Math.round((c.verificados + c.en_revision) / c.total * 100) : 0;
   const conceptoPago = (p.concepto || p.titulo || '').trim();
 
-  const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
-    el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),
-    el('div', { class: 'mt-3 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-100' },
-      el('div', { class: 'flex items-baseline justify-between gap-2' },
-        el('span', { class: 'text-[11px] font-semibold uppercase tracking-wide text-emerald-700' }, `Importe ${u.por}`),
-        el('span', { class: 'text-2xl font-extrabold tabular-nums tracking-tight text-emerald-800' }, money(p.cuota_centavos)),
-      ),
-      (p.bizum || p.enlace_pago)
-        ? el('div', { class: 'mt-3 flex items-center gap-2 border-t border-emerald-200/70 pt-3' },
-          el('div', { class: 'min-w-0 flex-1' },
-            el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-emerald-700/80' }, 'Concepto'),
-            el('div', { class: 'truncate text-sm font-bold text-emerald-950' }, conceptoPago),
-          ),
-          el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
-        )
-        : null,
-    ),
-    p.bizum
-      ? el('div', { class: 'mt-2 flex items-center gap-3 rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200' },
-        el('span', { class: 'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-stone-700 ring-1 ring-stone-200' }, icon('phone', 'h-5 w-5')),
+  const numPaso = (n) => el('span', { class: 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-bold tabular-nums text-white', 'aria-hidden': 'true' }, String(n));
+  const pasosPago = [];
+  if (p.bizum || p.enlace_pago) {
+    const opciones = [];
+    if (p.bizum) {
+      opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 ring-1 ring-stone-200' },
         el('div', { class: 'min-w-0 flex-1' },
-          el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Bizum a'),
-          el('div', { class: 'text-lg font-bold tabular-nums tracking-tight' }, p.bizum)),
+          el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Bizum'),
+          el('div', { class: 'text-lg font-bold tabular-nums tracking-tight text-stone-900' }, p.bizum)),
         el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar número de Bizum ' + p.bizum, onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
-      )
-      : null,
-    p.enlace_pago
-      ? el('div', { class: 'mt-2 grid grid-cols-2 gap-2' },
+      ));
+    }
+    if (p.enlace_pago) {
+      opciones.push(el('div', { class: 'grid grid-cols-2 gap-2' },
         el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' w-full text-sm', 'aria-label': 'Abrir enlace de pago' }, icon('link', 'h-4 w-4'), 'Abrir enlace'),
         el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
-      )
-      : null,
-    !p.bizum && !p.enlace_pago
-      ? el('p', { class: 'mt-3 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.')
-      : el('p', { class: 'mt-3 text-center text-xs text-stone-500' }, 'Envía el importe exacto con ese concepto para que el organizador te identifique.'),
+      ));
+    }
+    pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
+      el('div', { class: 'min-w-0 flex-1' },
+        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Paga ', el('span', { class: 'font-extrabold text-emerald-700' }, money(p.cuota_centavos)), ' ', u.por),
+        el('div', { class: 'mt-2 space-y-2' }, opciones),
+      )));
+    pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
+      el('div', { class: 'min-w-0 flex-1' },
+        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Pon de concepto'),
+        el('div', { class: 'mt-1.5 flex items-center gap-2' },
+          el('span', { class: 'min-w-0 flex-1 truncate rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold text-stone-900 ring-1 ring-stone-200' }, conceptoPago),
+          el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
+        ),
+        el('p', { class: 'mt-1 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.'),
+      )));
+  }
+  pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
+    el('div', { class: 'min-w-0 flex-1' },
+      el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Avisa en la lista'),
+      el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Cuando hayas pagado, pulsa «Avisar» en tu fila (aquí abajo). El organizador lo comprueba en su banco y lo marca como verificado.'),
+    )));
+
+  const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+    el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),
+    (p.bizum || p.enlace_pago)
+      ? el('ol', { class: 'mt-4 space-y-4', 'aria-label': 'Pasos para pagar' }, pasosPago)
+      : el('p', { class: 'mt-2 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.'),
   );
 
   const lista = construirListaPublica();

@@ -460,12 +460,15 @@ test('unidad de la cuota: persona por defecto, familia/pareja válidas, inválid
     assert.equal(r2.status, 201);
     pub = await call(`/api/bote/${r2.json.token_grupo}`);
     assert.equal(pub.json.unidad, 'familia');
-    // pareja también vale
+    // pareja y grupo también valen
     const r3 = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'pareja' }) });
     assert.equal(r3.status, 201);
+    const r4 = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'grupo' }) });
+    assert.equal(r4.status, 201);
+    assert.equal((await call(`/api/bote/${r4.json.token_grupo}`)).json.unidad, 'grupo');
 
     // valor inválido → 400 con campo unidad
-    const mal = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'grupo' }) });
+    const mal = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'pueblo' }) });
     assert.equal(mal.status, 400);
     assert.ok(mal.json.campos.includes('unidad'));
 

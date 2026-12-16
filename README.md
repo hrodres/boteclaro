@@ -31,20 +31,22 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 **Vista participante** (`/?b=<token>`, pensada para móvil)
 
 - Título, descripción, quién organiza (opcional), cuota y unidad de la cuota
-  (por persona, por familia o por pareja) y cuenta atrás en días, horas,
-  minutos y segundos. La unidad solo adapta el texto («Faltan 2 de 2
-  familias», «Importe por familia», «Añadir familia»): cada fila siempre es
-  un pago de una cuota entera. Naranja si queda menos de 24 h, roja
-  si venció.
+  (por persona, por familia, por pareja o por grupo) y cuenta atrás en días,
+  horas, minutos y segundos. La unidad solo adapta el texto («Faltan 2 de 2
+  familias», «Paga 15,00 € por familia», «Añadir familia»): cada fila siempre
+  es un pago de una cuota entera. Naranja si queda menos de 24 h, roja si
+  venció.
 - El plazo máximo es de 30 días desde que se crea el bote (se valida también al
   editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado y las filas
   «No paga» no cuentan en Y.
-- Tarjeta «Cómo pagar» en tres bloques: caja verde con «Importe por persona»
-  y el «Concepto» (con botón Copiar), fila de Bizum con botón Copiar y, si hay
-  enlace de pago, botones «Abrir enlace» y «Ver QR» en una sola fila (el QR
-  solo existe cuando hay enlace; Bizum se paga desde la app del banco).
-  El concepto de pago es opcional (si está vacío se usa el título).
+- Tarjeta «Cómo pagar» como pasos numerados: 1) Paga el importe por persona
+  (o familia/pareja/grupo) con Bizum (botón Copiar) y/o enlace de pago
+  («Abrir enlace» y «Ver QR» en una fila; el QR solo existe cuando hay
+  enlace); 2) Pon de concepto (texto con Copiar y la ayuda «Así el organizador
+  reconoce tu pago en el banco»); 3) Avisa en la lista pulsando «Avisar» en tu
+  fila. El concepto es opcional (si está vacío se usa el título). Si el
+  organizador aún no indicó método, la tarjeta solo dice eso.
 - Añadir a la lista: el botón «¿Falta alguien? Añadir persona» está siempre
   visible (mientras no se llegue a 50), esté o no quien pulsa en la lista. El
   campo acepta varios nombres separados por líneas o comas (máximo 10): se
@@ -88,7 +90,7 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   aparece como «No paga» y sin botón «Avisar».
 - Añadir participantes de uno en uno o pegando varios nombres, sin duplicados.
 - Editar título, descripción, organiza, unidad de la cuota (por persona,
-  familia o pareja), cuota, plazo, Bizum, concepto, enlace y PIN.
+  familia, pareja o grupo), cuota, plazo, Bizum, concepto, enlace y PIN.
 - Copiar resumen para WhatsApp con iconos, cuota, plazo, datos de pago, lista
   por estado y enlace del grupo.
 - Marca «Se apuntó» en los participantes que se añadieron ellos mismos.
