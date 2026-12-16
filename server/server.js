@@ -13,6 +13,7 @@ const PIN_BLOQUEO_MS = 15 * 60 * 1000;
 const SESION_MS = 12 * 60 * 60 * 1000;
 const MAX_PLAZO_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_PARTICIPANTES = 50;
+const MAX_APUNTAR_A_LA_VEZ = 10;
 const ADMIN_MAX_INTENTOS = 5;
 const ADMIN_BLOQUEO_MS = 15 * 60 * 1000;
 
@@ -507,26 +508,54 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const bote = stmt.boteByGrupo.get(sha256(m[1]));
       if (!bote) return fail(res, 404, 'no_encontrado');
       const body = await readBody(req);
-      const nombre = str(body.nombre, 60);
-      if (!nombre) return fail(res, 400, 'validacion');
+      // Acepta { nombres: [...] } (varios) y el antiguo { nombre: '...' }.
+      let entrantes;
+      if (body.nombres !== undefined) {
+        if (!Array.isArray(body.nombres) || body.nombres.length === 0 || body.nombres.length > MAX_APUNTAR_A_LA_VEZ) {
+          return fail(res, 400, 'validacion');
+        }
+        entrantes = body.nombres;
+      } else {
+        entrantes = [body.nombre];
+      }
+      const nombres = entrantes.map((n) => str(n, 60));
+      if (nombres.some((n) => !n)) return fail(res, 400, 'validacion');
+
       const rows = stmt.participantes.all(bote.id);
       if (rows.length >= MAX_PARTICIPANTES) {
         return fail(res, 409, 'lleno', { mensaje: 'La lista está llena (50 personas como máximo).' });
       }
-      const key = normNombre(nombre);
-      if (rows.some((p) => normNombre(p.nombre) === key)) {
+      const existentes = new Set(rows.map((p) => normNombre(p.nombre)));
+      const ts = nowIso();
+      const creados = [];
+      const omitidos = [];
+      for (const nombre of nombres) {
+        const key = normNombre(nombre);
+        if (existentes.has(key)) { omitidos.push({ nombre, motivo: 'ya_existe' }); continue; }
+        if (rows.length + creados.length >= MAX_PARTICIPANTES) { omitidos.push({ nombre, motivo: 'lleno' }); continue; }
+        const id = newToken();
+        db.prepare(
+          'INSERT INTO participantes (id, bote_id, nombre, estado, apuntado, creado_en) VALUES (?,?,?,?,?,?)'
+        ).run(id, bote.id, nombre, 'pendiente', 1, ts);
+        addAudit(db, bote.id, id, 'participante_apuntado', `${nombre} se ha apuntado desde el enlace`, 'participante', ts);
+        existentes.add(key);
+        creados.push(stmt.participante.get(id, bote.id));
+      }
+      if (creados.length === 0) {
+        if (omitidos.some((o) => o.motivo === 'lleno')) {
+          return fail(res, 409, 'lleno', { mensaje: 'La lista está llena (50 personas como máximo).' });
+        }
         return fail(res, 409, 'ya_existe', {
-          mensaje: 'Ya hay alguien con ese nombre en la lista. Búscalo y usa su fila.',
+          mensaje: nombres.length === 1
+            ? 'Ya hay alguien con ese nombre en la lista. Búscalo y usa su fila.'
+            : 'Esos nombres ya están en la lista. Búscalos y usa su fila.',
+          omitidos,
         });
       }
-      const id = newToken();
-      const ts = nowIso();
-      db.prepare(
-        'INSERT INTO participantes (id, bote_id, nombre, estado, apuntado, creado_en) VALUES (?,?,?,?,?,?)'
-      ).run(id, bote.id, nombre, 'pendiente', 1, ts);
-      addAudit(db, bote.id, id, 'participante_apuntado', `${nombre} se ha apuntado desde el enlace`, 'participante', ts);
-      const p = stmt.participante.get(id, bote.id);
-      return send(res, 201, { ok: true, participante: publicParticipante(p) });
+      const publicos = creados.map(publicParticipante);
+      const payload = { ok: true, participantes: publicos, omitidos };
+      if (publicos.length === 1) payload.participante = publicos[0];
+      return send(res, 201, payload);
     }
 
     // ---- Login organizador ----

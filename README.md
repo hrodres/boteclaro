@@ -41,9 +41,13 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   solo existe cuando hay enlace; Bizum se paga desde la app del banco).
   El concepto de pago es opcional (si está vacío se usa el título).
 - Autoapuntado: «¿No estás en la lista? Apúntate» añade tu nombre a la lista
-  (pediste que estuviera siempre disponible). Tope fijo de 50 personas y sin
-  duplicados (normalizando tildes y mayúsculas). Si la lista está vacía, es la
-  acción principal. Tu fila queda marcada como «Tú» en este móvil.
+  (pediste que estuviera siempre disponible). El campo acepta varios nombres
+  separados por líneas o comas (máximo 10): se crean varias filas pendientes,
+  una por persona, y los que ya estén en la lista se omiten avisando. Cada fila
+  se marca con «Ya he pagado» por separado. Tope fijo de 50 personas en total y
+  sin duplicados (normalizando tildes y mayúsculas). Si la lista está vacía, es
+  la acción principal. Las filas apuntadas desde este móvil quedan marcadas
+  como «Tú».
 - Buscador, filtros (Todos / Pendientes / Pagados) y agrupación por estado.
 - En cada fila: nombre, estado, fecha del pago y nota pública.
 - «Ya he pagado» solo en pendientes: método, nota privada por defecto con casilla

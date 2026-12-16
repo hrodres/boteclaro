@@ -327,6 +327,40 @@ try {
     assert.match(await page.locator('main li', { hasText: 'Nuria Test' }).first().innerText(), /Se apuntó/);
   });
 
+  await check('autoapuntado de varios nombres a la vez crea varias filas', async () => {
+    const r = await fetch(base + '/api/botes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo: 'Fiesta de cumpleaños', descripcion: '', cuota_centavos: 1000,
+        plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Ana'],
+      }),
+    });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    const ctx6 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const p6 = await ctx6.newPage();
+    p6.setDefaultTimeout(8000);
+    try {
+      await p6.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      await p6.getByRole('button', { name: '¿No estás en la lista? Apúntate' }).click();
+      await p6.waitForSelector('#a-nombre');
+      // un nombre ya existe y otro repetido: se omiten y se crean los nuevos
+      await p6.fill('#a-nombre', 'Lucía\nAna\nMateo, Lucía');
+      await p6.getByRole('button', { name: 'Apuntarme', exact: true }).click();
+      await p6.waitForSelector('[role=dialog]', { state: 'detached' });
+      await p6.waitForSelector('#lista-pub li:has-text("Lucía")');
+      await p6.waitForSelector('#lista-pub li:has-text("Mateo")');
+      assert.equal(await p6.locator('#lista-pub li').count(), 3);
+      const filaLucia = await p6.locator('#lista-pub li', { hasText: 'Lucía' }).innerText();
+      const filaMateo = await p6.locator('#lista-pub li', { hasText: 'Mateo' }).innerText();
+      assert.match(filaLucia, /Tú/);
+      assert.match(filaMateo, /Tú/);
+      assert.match(await p6.locator('#apuntarse-zona').innerText(), /Ya estás en la lista/);
+    } finally { await ctx6.close(); }
+  });
+
   await check('cuenta atrás muestra segundos', async () => {
     const ctx4 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
     const p4 = await ctx4.newPage();

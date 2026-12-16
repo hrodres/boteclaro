@@ -126,6 +126,39 @@ test('exhaustivo público: avisos con cuerpo roto, método inválido, participan
   } finally { await close(); }
 });
 
+test('exhaustivo público: autoapuntado de varios nombres a la vez, duplicados y tope', async () => {
+  const { call, close } = await start({ rateLimits: false });
+  try {
+    const r = await call('/api/botes', { method: 'POST', body: boteInput({ participantes: ['Ana'] }) });
+    const grupo = r.json.token_grupo;
+    // varios nombres, uno ya existe y otro repetido en la propia petición
+    const lote = await call(`/api/bote/${grupo}/apuntarse`, {
+      method: 'POST', body: { nombres: ['Lucía', 'ana', 'Mateo', 'Lucía', '  Pablo  '] },
+    });
+    assert.equal(lote.status, 201);
+    assert.equal(lote.json.participantes.length, 3);
+    assert.deepEqual(lote.json.participantes.map((p) => p.nombre), ['Lucía', 'Mateo', 'Pablo']);
+    // compatibilidad con el formato antiguo { nombre } → sigue devolviendo 'participante'
+    assert.deepEqual(lote.json.omitidos.map((o) => o.nombre), ['ana', 'Lucía']);
+    // todos y cada uno se pueden avisar después
+    for (const p of lote.json.participantes) {
+      const aviso = await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: p.id, metodo: 'bizum' } });
+      assert.equal(aviso.status, 200);
+    }
+    const pub = await call(`/api/bote/${grupo}`);
+    assert.equal(pub.json.counts.total, 4);
+    assert.equal(pub.json.counts.en_revision, 3);
+    // todos duplicados → 409 ya_existe; vacío, no-array, >10 o nombre inválido → 400
+    const dup = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombres: ['LUCIA', 'pablo'] } });
+    assert.equal(dup.status, 409);
+    assert.equal(dup.json.error, 'ya_existe');
+    for (const body of [{ nombres: [] }, { nombres: 'Ana' }, { nombres: Array.from({ length: 11 }, (_, i) => 'N' + i) }, { nombres: ['Ok', ''] }, { nombres: ['Ok', 'x'.repeat(61)] }]) {
+      const x = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body });
+      assert.equal(x.status, 400, JSON.stringify(body));
+    }
+  } finally { await close(); }
+});
+
 test('exhaustivo público: autoapuntado con nombre duplicado normalizado, vacío, largo y tope exacto', async () => {
   const { call, close } = await start({ rateLimits: false });
   try {

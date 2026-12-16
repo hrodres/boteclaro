@@ -123,12 +123,22 @@ function norm(s) {
   return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-function miId(token) {
-  try { return localStorage.getItem('bc_yo_' + token) || null; } catch { return null; }
+// Ids de participantes creados/avisados desde este navegador (puede haber varios: hijos, familia…)
+function misIds(token) {
+  try {
+    const raw = localStorage.getItem('bc_yo_' + token);
+    if (!raw) return [];
+    if (raw.startsWith('[')) { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; }
+    return [raw]; // formato antiguo: un solo id
+  } catch { return []; }
 }
 
-function guardarMiId(token, id) {
-  try { if (id) localStorage.setItem('bc_yo_' + token, id); else localStorage.removeItem('bc_yo_' + token); } catch { /* modo privado */ }
+function guardarMisIds(token, ids) {
+  try {
+    const set = new Set(misIds(token));
+    for (const id of ids) if (id) set.add(id);
+    localStorage.setItem('bc_yo_' + token, JSON.stringify([...set]));
+  } catch { /* modo privado */ }
 }
 
 function restante(plazoIso) {
@@ -786,7 +796,8 @@ function renderPublic(app) {
         filtros,
         el('div', { class: 'mt-2' }, cont),
         (() => {
-          const yaEstoy = miId(S.tokenGrupo) && p.participantes.some((x) => x.id === miId(S.tokenGrupo));
+          const mios = misIds(S.tokenGrupo);
+          const yaEstoy = mios.length > 0 && p.participantes.some((x) => mios.includes(x.id));
           return el('div', { id: 'apuntarse-zona', class: 'mt-3 flex flex-col items-center gap-1 px-1' },
             yaEstoy
               ? el('p', { class: 'text-xs text-stone-500' }, 'Ya estás en la lista. Tu fila lleva la marca «Tú».')
@@ -832,7 +843,7 @@ function construirListaPublica() {
 
 function filaPublica(x) {
   const e = ESTADOS[x.estado] || ESTADOS.pendiente;
-  const soyYo = !!miId(S.tokenGrupo) && miId(S.tokenGrupo) === x.id;
+  const soyYo = misIds(S.tokenGrupo).includes(x.id);
   const detalles = [];
   if (x.aviso_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1' }, icon('clock', 'h-3 w-3'), `Pagó el ${fechaCorta(x.aviso_en)}`));
   if (x.verificado_en) detalles.push(el('span', { class: 'inline-flex items-center gap-1 text-emerald-700' }, icon('check', 'h-3 w-3'), `Verificado ${fechaCorta(x.verificado_en)}`));
@@ -907,7 +918,7 @@ function abrirPago(x) {
         if (r.status === 409) cargarPublico();
         return;
       }
-      guardarMiId(S.tokenGrupo, x.id);
+      guardarMisIds(S.tokenGrupo, [x.id]);
       cerrarModal();
       toast('Aviso enviado. El organizador lo revisará.');
       await cargarPublico();
@@ -916,12 +927,28 @@ function abrirPago(x) {
   });
 }
 
+const MAX_NOMBRES_A_LA_VEZ = 10;
+
+function separarNombres(texto) {
+  const out = [];
+  const vistos = new Set();
+  for (const parte of String(texto).split(/[\n,;]+/)) {
+    const nombre = parte.trim().replace(/\s+/g, ' ');
+    if (!nombre) continue;
+    const key = norm(nombre);
+    if (vistos.has(key)) continue;
+    vistos.add(key);
+    out.push(nombre);
+  }
+  return out;
+}
+
 function abrirApuntarse() {
   abrirModal((panel) => {
     modalHeader(panel, 'Apuntarte a la lista', 'Añade tu nombre tal como te conoce el grupo');
     const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
     const form = el('form', { class: 'space-y-4', novalidate: true },
-      campo('Tu nombre', el('input', { class: INPUT, id: 'a-nombre', maxlength: 60, placeholder: 'Ej.: Nuria García', autocomplete: 'name' })),
+      campo('Tu nombre o los nombres que pagas', el('textarea', { class: INPUT + ' min-h-[96px]', id: 'a-nombre', maxlength: 660, placeholder: 'Ej.: Nuria García\nEj.: Lucía y Mateo si pagas por tus hijos', autocomplete: 'name' }), 'Uno por línea (o separados por comas) si pagas por varias personas.'),
       el('p', { class: 'text-xs leading-relaxed text-stone-500' }, 'Si ya estás en la lista, búscate arriba y utiliza tu fila. No repitas nombres.'),
       error,
       el('div', { class: 'flex gap-2' },
@@ -932,14 +959,16 @@ function abrirApuntarse() {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       error.classList.add('hidden');
-      const nombre = document.getElementById('a-nombre').value.trim();
-      if (!nombre) { error.textContent = 'Escribe tu nombre.'; error.classList.remove('hidden'); return; }
+      const nombres = separarNombres(document.getElementById('a-nombre').value);
+      if (!nombres.length) { error.textContent = 'Escribe tu nombre.'; error.classList.remove('hidden'); return; }
+      if (nombres.length > MAX_NOMBRES_A_LA_VEZ) { error.textContent = `Puedes apuntar como máximo ${MAX_NOMBRES_A_LA_VEZ} personas a la vez.`; error.classList.remove('hidden'); return; }
+      if (nombres.some((n) => n.length > 60)) { error.textContent = 'Cada nombre puede tener como máximo 60 caracteres.'; error.classList.remove('hidden'); return; }
       const btn = document.getElementById('a-enviar');
       btn.disabled = true; btn.textContent = 'Apuntando…';
       let r;
       try {
         r = await api(`/api/bote/${encodeURIComponent(S.tokenGrupo)}/apuntarse`, {
-          method: 'POST', body: { nombre },
+          method: 'POST', body: { nombres },
         });
       } catch {
         error.textContent = 'Sin conexión. No se ha podido apuntar; inténtalo de nuevo.';
@@ -952,9 +981,17 @@ function abrirApuntarse() {
         if (r.status === 409) cargarPublico();
         return;
       }
-      guardarMiId(S.tokenGrupo, r.json.participante.id);
+      const creados = r.json.participantes || [];
+      const omitidos = r.json.omitidos || [];
+      guardarMisIds(S.tokenGrupo, creados.map((p) => p.id));
       cerrarModal();
-      toast('Apuntado. Ahora puedes avisar cuando pagues.');
+      if (omitidos.length) {
+        toast(`${creados.length} apuntado${creados.length === 1 ? '' : 's'}. Ya estaban: ${omitidos.map((o) => o.nombre).join(', ')}.`);
+      } else if (creados.length === 1) {
+        toast('Apuntado. Ahora puedes avisar cuando pagues.');
+      } else {
+        toast(`${creados.length} personas apuntadas. Marca «Ya he pagado» en cada una cuando pagues.`);
+      }
       await cargarPublico();
     });
     panel.append(form);
