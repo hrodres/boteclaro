@@ -162,8 +162,11 @@ function publicParticipante(p) {
 }
 
 function counts(rows) {
-  const c = { total: rows.length, pendientes: 0, en_revision: 0, verificados: 0 };
+  // total = personas que pagan (se excluyen las filas marcadas «No paga»)
+  const c = { total: 0, no_pagan: 0, pendientes: 0, en_revision: 0, verificados: 0 };
   for (const p of rows) {
+    if (p.estado === 'no_paga') { c.no_pagan++; continue; }
+    c.total++;
     if (p.estado === 'pendiente') c.pendientes++;
     else if (p.estado === 'en_revision') c.en_revision++;
     else if (p.estado === 'verificado') c.verificados++;
@@ -286,6 +289,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
     const c = counts(rows);
     let verificado = 0, enRevision = 0, pendiente = 0;
     for (const p of rows) {
+      if (p.estado === 'no_paga') continue;
       const importe = p.importe_centavos ?? bote.cuota_centavos;
       if (p.estado === 'verificado') verificado += importe;
       else if (p.estado === 'en_revision') enRevision += importe;
@@ -305,7 +309,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         creado_en: bote.creado_en,
         token_grupo: bote.token_grupo,
         es_demo: !!bote.es_demo,
-        cuota_bloqueada: rows.some((p) => p.estado !== 'pendiente' || p.aviso_en || p.importe_centavos != null),
+        cuota_bloqueada: rows.some((p) => (p.estado !== 'pendiente' && p.estado !== 'no_paga') || p.aviso_en || p.importe_centavos != null),
       },
       counts: c,
       dinero: {
@@ -313,7 +317,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         en_revision_centavos: enRevision,
         pendiente_centavos: pendiente,
         total_centavos: verificado + enRevision + pendiente,
-        objetivo_centavos: rows.length * bote.cuota_centavos,
+        objetivo_centavos: c.total * bote.cuota_centavos,
       },
       participantes: rows.map((p) => ({
         ...publicParticipante(p),
@@ -480,6 +484,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
 
       const p = stmt.participante.get(pid, bote.id);
       if (!p) return fail(res, 404, 'no_encontrado');
+      if (p.estado === 'no_paga') {
+        return fail(res, 409, 'estado_invalido', { mensaje: 'Esta persona está marcada como «No paga» en este bote.' });
+      }
       if (p.estado !== 'pendiente') {
         return fail(res, 409, 'ya_avisado', {
           mensaje: 'Otra persona ya avisó de este pago. El organizador lo está revisando.',
@@ -709,7 +716,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
           return fail(res, 400, 'validacion', { campos: ['plazo'], mensaje: 'El plazo máximo es de 30 días.' });
         }
         if (out.cuota_centavos !== undefined && out.cuota_centavos !== bote.cuota_centavos) {
-          const conPagos = stmt.participantes.all(bote.id).some((p) => p.estado !== 'pendiente' || p.aviso_en || p.importe_centavos != null);
+          const conPagos = stmt.participantes.all(bote.id).some((p) => (p.estado !== 'pendiente' && p.estado !== 'no_paga') || p.aviso_en || p.importe_centavos != null);
           if (conPagos) {
             return fail(res, 409, 'cuota_bloqueada', {
               campos: ['cuota_centavos'],
@@ -785,7 +792,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
           }
         }
         if (body.estado !== undefined) {
-          if (!['pendiente', 'en_revision', 'verificado'].includes(body.estado)) errs.push('estado');
+          if (!['pendiente', 'en_revision', 'verificado', 'no_paga'].includes(body.estado)) errs.push('estado');
           else nuevo.estado = body.estado;
         }
         if (body.metodo !== undefined) {
@@ -816,7 +823,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         if (nuevo.nota_publica !== p.nota_publica) cambios.push('visibilidad_nota');
 
         // Reglas de estado
-        if (nuevo.estado === 'pendiente') {
+        if (nuevo.estado === 'pendiente' || nuevo.estado === 'no_paga') {
           nuevo.aviso_en = null;
           nuevo.verificado_en = null;
           nuevo.metodo = null;

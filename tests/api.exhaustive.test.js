@@ -333,6 +333,53 @@ test('exhaustivo organizador: editar y validar el bote (campos, enlaces peligros
   } finally { await close(); }
 });
 
+test('exhaustivo organizador: estado «No paga» sale de contadores, dinero y barra y es reversible', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo, cookie } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const [ana, luis] = pub.json.participantes;
+    // Lucía se apunta y paga; Ana se marca «No paga»
+    const ap = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombres: ['Lucía'] } });
+    const hija = ap.json.participantes[0];
+    await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: hija.id, metodo: 'bizum' } });
+    const np = await call(`/api/org/participantes/${ana.id}`, { method: 'PATCH', cookie, body: { estado: 'no_paga' } });
+    assert.equal(np.status, 200);
+    assert.equal(np.json.counts.total, 3);          // Ana fuera
+    assert.equal(np.json.counts.no_pagan, 1);
+    assert.equal(np.json.counts.pendientes, 2);     // Luis y Marta
+    assert.equal(np.json.counts.faltan, 2);
+    assert.equal(np.json.counts.en_revision, 1);
+    assert.equal(np.json.dinero.total_centavos, 4500);      // 3 x 1500
+    assert.equal(np.json.dinero.objetivo_centavos, 4500);
+    assert.equal(np.json.dinero.pendiente_centavos, 3000);
+    assert.equal(np.json.dinero.en_revision_centavos, 1500);
+    assert.equal(np.json.bote.cuota_bloqueada, true); // Lucía ya avisó
+    const fila = np.json.participantes.find((x) => x.id === ana.id);
+    assert.equal(fila.estado, 'no_paga');
+    assert.equal(fila.aviso_en, null);
+    // la vista pública también la excluye de counts y no permite avisar por ella
+    const pub2 = await call(`/api/bote/${grupo}`);
+    assert.equal(pub2.json.counts.total, 3);
+    assert.equal(pub2.json.counts.no_pagan, 1);
+    const aviso = await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: ana.id, metodo: 'efectivo' } });
+    assert.equal(aviso.status, 409);
+    assert.equal(aviso.json.error, 'estado_invalido');
+    // confirmar en revisión no la afecta; el estado inválido sigue rechazándose
+    assert.equal((await call(`/api/org/participantes/${ana.id}`, { method: 'PATCH', cookie, body: { estado: 'raro' } })).status, 400);
+    // reversible: vuelve a pendiente y a contar
+    const back = await call(`/api/org/participantes/${ana.id}`, { method: 'PATCH', cookie, body: { estado: 'pendiente' } });
+    assert.equal(back.status, 200);
+    assert.equal(back.json.counts.total, 4);
+    assert.equal(back.json.counts.no_pagan, 0);
+    assert.equal(back.json.counts.pendientes, 3);
+    assert.equal(back.json.dinero.pendiente_centavos, 4500);
+    // queda rastro en el historial
+    const acc = back.json.auditoria.map((a) => a.detalle).join(' | ');
+    assert.match(acc, /no_paga→pendiente|estado no_paga→pendiente|no_paga/);
+  } finally { await close(); }
+});
+
 test('exhaustivo organizador: renombrar participante no crea duplicados y borrar es soft-delete', async () => {
   const { call, close } = await start();
   try {

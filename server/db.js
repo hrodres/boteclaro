@@ -19,6 +19,45 @@ export function openDb(file) {
   if (!cols.includes('concepto')) db.exec("ALTER TABLE botes ADD COLUMN concepto TEXT NOT NULL DEFAULT ''");
   const pcols = db.prepare('PRAGMA table_info(participantes)').all().map((c) => c.name);
   if (!pcols.includes('apuntado')) db.exec('ALTER TABLE participantes ADD COLUMN apuntado INTEGER NOT NULL DEFAULT 0');
+  // Migración: añadir el estado 'no_paga' al CHECK de participantes (SQLite no permite ALTER CHECK).
+  const partSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='participantes'").get()?.sql || '';
+  if (!partSql.includes("'no_paga'")) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('BEGIN');
+    try {
+      db.exec(`CREATE TABLE participantes_new (
+        id TEXT PRIMARY KEY,
+        bote_id TEXT NOT NULL REFERENCES botes(id) ON DELETE CASCADE,
+        nombre TEXT NOT NULL,
+        estado TEXT NOT NULL CHECK (estado IN ('pendiente','en_revision','verificado','no_paga')),
+        metodo TEXT CHECK (metodo IS NULL OR metodo IN ('bizum','efectivo','transferencia','otro')),
+        nota TEXT,
+        nota_publica INTEGER NOT NULL DEFAULT 0,
+        aviso_en TEXT,
+        verificado_en TEXT,
+        importe_centavos INTEGER,
+        aviso_fuera_plazo INTEGER NOT NULL DEFAULT 0,
+        editado_por_organizador INTEGER NOT NULL DEFAULT 0,
+        apuntado INTEGER NOT NULL DEFAULT 0,
+        creado_en TEXT NOT NULL,
+        eliminado_en TEXT
+      )`);
+      db.exec(`INSERT INTO participantes_new (id, bote_id, nombre, estado, metodo, nota, nota_publica, aviso_en,
+        verificado_en, importe_centavos, aviso_fuera_plazo, editado_por_organizador, apuntado, creado_en, eliminado_en)
+        SELECT id, bote_id, nombre, estado, metodo, nota, nota_publica, aviso_en,
+        verificado_en, importe_centavos, aviso_fuera_plazo, editado_por_organizador, apuntado, creado_en, eliminado_en
+        FROM participantes`);
+      db.exec('DROP TABLE participantes');
+      db.exec('ALTER TABLE participantes_new RENAME TO participantes');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_participantes_bote ON participantes(bote_id)');
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON');
+    }
+  }
   return db;
 }
 

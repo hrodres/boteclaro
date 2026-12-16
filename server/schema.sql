@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS participantes (
   id TEXT PRIMARY KEY,
   bote_id TEXT NOT NULL REFERENCES botes(id) ON DELETE CASCADE,
   nombre TEXT NOT NULL,
-  estado TEXT NOT NULL CHECK (estado IN ('pendiente','en_revision','verificado')),
+  estado TEXT NOT NULL CHECK (estado IN ('pendiente','en_revision','verificado','no_paga')),
   metodo TEXT CHECK (metodo IS NULL OR metodo IN ('bizum','efectivo','transferencia','otro')),
   nota TEXT,                           -- privacidad por defecto
   nota_publica INTEGER NOT NULL DEFAULT 0,

@@ -409,6 +409,59 @@ try {
     } finally { await ctxE.close(); }
   });
 
+  await check('estado No paga: sale de Faltan y del dinero, reversible', async () => {
+    const r = await fetch(base + '/api/botes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo: 'Cumple con Elena', descripcion: '', cuota_centavos: 1500,
+        plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Elena Vidal', 'Pablo'],
+      }),
+    });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    const ctx7 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const p7 = await ctx7.newPage();
+    p7.setDefaultTimeout(8000);
+    try {
+      await p7.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
+      await p7.fill('#pin', '123456');
+      await p7.getByRole('button', { name: 'Entrar' }).click();
+      await p7.waitForSelector('text=Centro de control');
+      await p7.waitForSelector('main li:has-text("Elena Vidal")');
+      // abrir editar en la fila de Elena y marcarla No paga
+      await p7.locator('main li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Editar' }).click();
+      await p7.waitForSelector('#e-estado');
+      await p7.selectOption('#e-estado', 'no_paga');
+      await p7.locator('#e-guardar').click();
+      await p7.waitForSelector('[role=dialog]', { state: 'detached' });
+      await p7.waitForSelector('main li:has-text("Elena Vidal") >> text=No paga');
+      const txt = await p7.locator('main').innerText();
+      assert.match(txt, /No paga/);
+      assert.match(txt, /1 personas · 1 no paga/);
+      // pública: también excluida y sin botón Ya he pagado en su fila
+      await p7.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      await p7.waitForSelector('#lista-pub li:has-text("Elena Vidal")');
+      const filaPub = p7.locator('#lista-pub li', { hasText: 'Elena Vidal' });
+      assert.match(await filaPub.innerText(), /No paga/);
+      assert.equal(await filaPub.getByRole('button', { name: 'Ya he pagado' }).count(), 0);
+      assert.match(await p7.locator('main').innerText(), /Faltan 1 de 1 personas/);
+      // reversible
+      await p7.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
+      if (await p7.locator('#pin').count()) {
+        await p7.fill('#pin', '123456');
+        await p7.getByRole('button', { name: 'Entrar' }).click();
+      }
+      await p7.waitForSelector('main li:has-text("Elena Vidal")');
+      await p7.locator('main li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Editar' }).click();
+      await p7.selectOption('#e-estado', 'pendiente');
+      await p7.locator('#e-guardar').click();
+      await p7.waitForSelector('[role=dialog]', { state: 'detached' });
+      await p7.waitForFunction(() => document.querySelector('main')?.innerText.includes('2 personas') && !document.querySelector('main')?.innerText.includes('no paga'));
+    } finally { await ctx7.close(); }
+  });
+
   await check('cuenta atrás muestra segundos', async () => {
     const ctx4 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
     const p4 = await ctx4.newPage();

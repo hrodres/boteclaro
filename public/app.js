@@ -57,6 +57,7 @@ const ESTADOS = {
   pendiente: { label: 'Pendiente', chip: 'bg-stone-100 text-stone-700 ring-stone-200', dot: 'bg-stone-400', fila: 'border-l-stone-300 bg-white' },
   en_revision: { label: 'En revisión', chip: 'bg-amber-50 text-amber-800 ring-amber-300', dot: 'bg-amber-500', fila: 'border-l-amber-500 bg-amber-50/60' },
   verificado: { label: 'Verificado', chip: 'bg-emerald-50 text-emerald-800 ring-emerald-300', dot: 'bg-emerald-500', fila: 'border-l-emerald-500 bg-emerald-50/50' },
+  no_paga: { label: 'No paga', chip: 'bg-stone-100 text-stone-500 ring-stone-200', dot: 'bg-stone-300', fila: 'border-l-stone-300 bg-stone-50/70' },
 };
 
 const METODOS = { bizum: 'Bizum', efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
@@ -787,7 +788,7 @@ function renderPublic(app) {
       el('section', null,
         el('div', { class: 'mb-2 flex items-center justify-between px-1' },
           el('h2', { class: 'text-base font-bold tracking-tight' }, 'Quién falta'),
-          el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas`),
+          el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas${c.no_pagan ? ` · ${c.no_pagan} no paga${c.no_pagan === 1 ? '' : 'n'}` : ''}`),
         ),
         el('div', { class: 'relative' },
           el('span', { class: 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400' }, icon('search', 'h-4 w-4')),
@@ -819,7 +820,7 @@ function construirListaPublica() {
   const q = norm(S.busqueda);
   let rows = p.participantes.filter((x) => !q || norm(x.nombre).includes(q));
   if (S.filtro === 'pendientes') rows = rows.filter((x) => x.estado === 'pendiente');
-  else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado !== 'pendiente');
+  else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado === 'en_revision' || x.estado === 'verificado');
   if (!rows.length) {
     return vacio(S.busqueda ? `Nadie coincide con «${S.busqueda}».` : S.filtro === 'pendientes' ? 'No queda nadie pendiente. ¡Bien!' : S.filtro === 'pagados' ? 'Todavía nadie ha avisado de un pago.' : 'Aún no hay participantes.');
   }
@@ -827,7 +828,7 @@ function construirListaPublica() {
     return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaPublica(x)));
   }
   const out = [];
-  for (const estado of ['pendiente', 'en_revision', 'verificado']) {
+  for (const estado of ['pendiente', 'en_revision', 'verificado', 'no_paga']) {
     const grupo = rows.filter((x) => x.estado === estado);
     if (!grupo.length) continue;
     out.push(el('div', { class: 'mb-3' },
@@ -853,7 +854,8 @@ function filaPublica(x) {
         x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
       ),
       el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
-      detalles.length ? el('div', { class: 'mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-500' }, detalles) : el('div', { class: 'mt-1 text-xs text-stone-500' }, 'Aún no ha avisado'),
+      detalles.length ? el('div', { class: 'mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-500' }, detalles)
+        : el('div', { class: 'mt-1 text-xs text-stone-500' }, x.estado === 'no_paga' ? 'Esta persona no paga en este bote' : 'Aún no ha avisado'),
       x.nota_publica ? el('p', { class: 'mt-1.5 rounded-xl bg-white/70 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200/70' }, `«${x.nota_publica}»`) : null,
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
@@ -1205,7 +1207,7 @@ function renderOrg(app) {
   const seccionLista = el('section', null,
     el('div', { class: 'mb-2 flex items-center justify-between px-1' },
       el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
-      el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas`),
+      el('span', { class: 'text-xs text-stone-500' }, `${c.total} personas${c.no_pagan ? ` · ${c.no_pagan} no paga${c.no_pagan === 1 ? '' : 'n'}` : ''}`),
     ),
     cont,
   );
@@ -1255,13 +1257,13 @@ function construirListaOrg() {
   const q = norm(S.busqueda);
   let rows = d.participantes.filter((x) => !q || norm(x.nombre).includes(q));
   if (S.filtro === 'pendientes') rows = rows.filter((x) => x.estado === 'pendiente');
-  else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado !== 'pendiente');
+  else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado === 'en_revision' || x.estado === 'verificado');
   if (!rows.length) return vacio('No hay participantes que coincidan.');
   if (!S.agrupar) {
     return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaOrg(x)));
   }
   const out = [];
-  for (const estado of ['pendiente', 'en_revision', 'verificado']) {
+  for (const estado of ['pendiente', 'en_revision', 'verificado', 'no_paga']) {
     const grupo = rows.filter((x) => x.estado === estado);
     if (!grupo.length) continue;
     out.push(el('div', { class: 'mb-3' },
@@ -1289,7 +1291,7 @@ function filaOrg(x) {
           x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
         ),
         el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
-        el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${money(importe)}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
+        el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${x.estado === 'no_paga' ? 'No paga' : money(importe)}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
         detalles.length ? el('div', { class: 'mt-0.5 text-xs text-stone-500' }, detalles.join(' · ')) : null,
         x.nota_privada || x.nota_es_publica
           ? el('div', { class: 'mt-1.5 rounded-xl px-3 py-2 text-sm ring-1 ' + (x.nota_es_publica ? 'bg-stone-50 text-stone-700 ring-stone-200' : 'bg-amber-50 text-amber-950 ring-amber-200') },
@@ -1298,7 +1300,7 @@ function filaOrg(x) {
             x.nota_privada || x.nota_publica)
           : null,
       ),
-      el('span', { class: 'shrink-0 text-sm font-bold tabular-nums text-stone-700' }, money(importe)),
+      el('span', { class: 'shrink-0 text-sm font-bold tabular-nums text-stone-700' }, x.estado === 'no_paga' ? '—' : money(importe)),
     ),
     el('div', { class: 'mt-2 flex flex-wrap gap-2' },
       x.estado === 'en_revision'
@@ -1352,6 +1354,7 @@ function abrirEditarParticipante(x) {
       el('option', { value: 'pendiente', selected: x.estado === 'pendiente' }, 'Pendiente'),
       el('option', { value: 'en_revision', selected: x.estado === 'en_revision' }, 'En revisión'),
       el('option', { value: 'verificado', selected: x.estado === 'verificado' }, 'Verificado'),
+      el('option', { value: 'no_paga', selected: x.estado === 'no_paga' }, 'No paga'),
     );
     const selMetodo = el('select', { class: INPUT, id: 'e-metodo' },
       el('option', { value: '', selected: !x.metodo }, 'Sin indicar'),
@@ -1542,7 +1545,7 @@ async function copiarResumen() {
 function resumenWhatsApp(d) {
   const b = d.bote, c = d.counts;
   const link = location.origin + '/?b=' + b.token_grupo;
-  const porEstado = { pendiente: [], en_revision: [], verificado: [] };
+  const porEstado = { pendiente: [], en_revision: [], verificado: [], no_paga: [] };
   for (const p of d.participantes) (porEstado[p.estado] || porEstado.pendiente).push(p.nombre);
   const ms = Math.max(0, restante(b.plazo));
   const dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24;
@@ -1562,6 +1565,7 @@ function resumenWhatsApp(d) {
   if (porEstado.verificado.length) lines.push(`✅ Verificados (${porEstado.verificado.length}): ${porEstado.verificado.join(', ')}`);
   if (porEstado.en_revision.length) lines.push(`🟡 En revisión (${porEstado.en_revision.length}): ${porEstado.en_revision.join(', ')}`);
   if (porEstado.pendiente.length) lines.push(`⏳ Pendientes (${porEstado.pendiente.length}): ${porEstado.pendiente.join(', ')}`);
+  if (porEstado.no_paga.length) lines.push(`⚪ No paga (${porEstado.no_paga.length}): ${porEstado.no_paga.join(', ')}`);
   lines.push('');
   lines.push(`👉 Mira la lista y apunta tu pago aquí: ${link}`);
   lines.push('— BoteClaro');

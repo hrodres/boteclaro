@@ -35,7 +35,8 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   si venció.
 - El plazo máximo es de 30 días desde que se crea el bote (se valida también al
   editarlo).
-- «Faltan X de Y personas»: “En revisión” cuenta como participado.
+- «Faltan X de Y personas»: “En revisión” cuenta como participado y las filas
+  «No paga» no cuentan en Y.
 - Teléfono para Bizum con botón de copiar y enlace de pago opcional. Si hay
   enlace de pago, se muestra también un botón para abrir su código QR (el QR
   solo existe cuando hay enlace; Bizum se paga desde la app del banco).
@@ -61,6 +62,10 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 - Dinero verificado, en revisión y pendiente, barra de progreso y plazo.
 - Confirmar (solo en revisión) → Verificado. Rechazar → vuelve a Pendiente.
 - Editar cualquier participante: nombre, estado, método, fecha y hora, nota.
+  El estado incluye **No paga**: la fila queda en gris, sale de «Faltan», de los
+  totales de dinero y de la barra (útil cuando la lista tiene padres pero la
+  cuota es por hijo), y se puede revertir a Pendiente. En la vista pública
+  aparece como «No paga» y sin botón «Ya he pagado».
 - Añadir participantes de uno en uno o pegando varios nombres, sin duplicados.
 - Editar título, descripción, organiza, cuota, plazo, Bizum, concepto, enlace y PIN.
 - Copiar resumen para WhatsApp con iconos, cuota, plazo, datos de pago, lista

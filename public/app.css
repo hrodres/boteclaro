@@ -358,6 +358,9 @@
   .inline-flex {
     display: inline-flex;
   }
+  .table {
+    display: table;
+  }
   .h-1\.5 {
     height: calc(var(--spacing) * 1.5);
   }
@@ -719,6 +722,12 @@
   .bg-stone-50 {
     background-color: var(--color-stone-50);
   }
+  .bg-stone-50\/70 {
+    background-color: color-mix(in srgb, oklch(98.5% 0.001 106.423) 70%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-stone-50) 70%, transparent);
+    }
+  }
   .bg-stone-50\/90 {
     background-color: color-mix(in srgb, oklch(98.5% 0.001 106.423) 90%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -730,6 +739,9 @@
   }
   .bg-stone-200 {
     background-color: var(--color-stone-200);
+  }
+  .bg-stone-300 {
+    background-color: var(--color-stone-300);
   }
   .bg-stone-400 {
     background-color: var(--color-stone-400);
