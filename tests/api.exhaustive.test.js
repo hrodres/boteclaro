@@ -380,6 +380,50 @@ test('exhaustivo organizador: estado «No paga» sale de contadores, dinero y ba
   } finally { await close(); }
 });
 
+test('exhaustivo participante: declarar «No paga» sale de faltan/dinero, es idempotente y no pisa pagos', async () => {
+  const { call, close } = await start({ rateLimits: false });
+  try {
+    const { grupo, cookie } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const [ana, luis, marta] = pub.json.participantes;
+    // aviso de Luis: ya no está pendiente
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: luis.id, metodo: 'bizum' } })).status, 200);
+    // Ana declara que no paga
+    const np = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: ana.id } });
+    assert.equal(np.status, 200);
+    assert.equal(np.json.estado, 'no_paga');
+    const p2 = await call(`/api/bote/${grupo}`);
+    assert.equal(p2.json.counts.no_pagan, 1);
+    assert.equal(p2.json.counts.total, 2);
+    assert.equal(p2.json.counts.pendientes, 1);   // solo Marta
+    assert.equal(p2.json.counts.en_revision, 1);
+    assert.equal(p2.json.participantes.find((x) => x.id === ana.id).estado, 'no_paga');
+    assert.equal(p2.json.participantes.find((x) => x.id === ana.id).editado_por_organizador, false);
+    // repetir → 409; avisar pago sobre ella → 409 estado_invalido; Luis (en revisión) → 409
+    const rep = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: ana.id } });
+    assert.equal(rep.status, 409);
+    assert.equal(rep.json.error, 'estado_invalido');
+    const av = await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: ana.id, metodo: 'bizum' } });
+    assert.equal(av.status, 409);
+    assert.equal(av.json.error, 'estado_invalido');
+    const luisNp = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: luis.id } });
+    assert.equal(luisNp.status, 409);
+    // validación: sin id o id inexistente
+    assert.equal((await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: {} })).status, 400);
+    assert.equal((await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: 'noexiste123' } })).status, 404);
+    // el organizador ve auditoría de participante y puede revertir a pendiente
+    const org = await call('/api/org/bote', { cookie });
+    const a = org.json.auditoria.find((x) => x.accion === 'no_paga_declarado');
+    assert.ok(a);
+    assert.equal(a.autor, 'participante');
+    const back = await call(`/api/org/participantes/${ana.id}`, { method: 'PATCH', cookie, body: { estado: 'pendiente' } });
+    assert.equal(back.status, 200);
+    assert.equal(back.json.counts.total, 3);
+    assert.equal(back.json.dinero.pendiente_centavos, 3000); // Ana 1500 + Marta 1500; Luis en revisión
+    // la cuota no queda bloqueada solo por un no_paga
+  } finally { await close(); }
+});
+
 test('exhaustivo organizador: renombrar participante no crea duplicados y borrar es soft-delete', async () => {
   const { call, close } = await start();
   try {

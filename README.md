@@ -55,6 +55,12 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 - En cada fila: nombre, estado, fecha del pago y nota pública.
 - «Ya he pagado» solo en pendientes: método, nota privada por defecto con casilla
   para hacerla pública.
+- «No pago» en las filas pendientes: el propio participante (o quien gestiona su
+  fila desde su móvil) puede declarar que no paga en este bote. La fila pasa a
+  «No paga» (igual que si lo marca el organizador), sale de «Faltan» y de los
+  totales, y en el panel se indica «indicado por el participante». No pisa un
+  aviso de pago existente y es reversible por el organizador. Comparte el límite
+  de avisos (`POST /api/bote/:token/no-paga`).
 - No se muestran totales de dinero, historial ni botones de edición.
 
 **Centro de control** (`/?o=<token>` + PIN)

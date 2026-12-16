@@ -508,6 +508,37 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       return send(res, 200, { ok: true, estado: 'en_revision', aviso_en: ts });
     }
 
+    // ---- Declaración «No paga» (participante) ----
+    m = pathname.match(/^\/api\/bote\/([A-Za-z0-9_-]{10,64})\/no-paga$/);
+    if (m && method === 'POST') {
+      if (!limitar(req, res, 'avisos')) return;
+      const bote = stmt.boteByGrupo.get(sha256(m[1]));
+      if (!bote) return fail(res, 404, 'no_encontrado');
+      const body = await readBody(req);
+      const pid = str(body.participante_id, 64);
+      if (!pid) return fail(res, 400, 'validacion');
+      const p = stmt.participante.get(pid, bote.id);
+      if (!p) return fail(res, 404, 'no_encontrado');
+      if (p.estado !== 'pendiente') {
+        return fail(res, 409, 'estado_invalido', {
+          mensaje: p.estado === 'no_paga'
+            ? 'Esta persona ya está marcada como «No paga».'
+            : 'Esta persona ya tiene un pago avisado o verificado.',
+        });
+      }
+      const ts = nowIso();
+      const r = db.prepare(
+        `UPDATE participantes SET estado='no_paga', metodo=NULL, aviso_en=NULL, verificado_en=NULL,
+           importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=0
+         WHERE id=? AND bote_id=? AND estado='pendiente' AND eliminado_en IS NULL`
+      ).run(pid, bote.id);
+      if (r.changes !== 1) {
+        return fail(res, 409, 'estado_invalido', { mensaje: 'La fila ya no está pendiente. Actualiza la lista.' });
+      }
+      addAudit(db, bote.id, pid, 'no_paga_declarado', `${p.nombre} indica que no paga`, 'participante', ts);
+      return send(res, 200, { ok: true, estado: 'no_paga' });
+    }
+
     // ---- Autoapuntado (participante) ----
     m = pathname.match(/^\/api\/bote\/([A-Za-z0-9_-]{10,64})\/apuntarse$/);
     if (m && method === 'POST') {

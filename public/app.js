@@ -178,7 +178,7 @@ function mensajeError(r, fallback = 'Algo no ha ido bien. Inténtalo de nuevo.')
   if (j.error === 'bloqueado') return `Demasiados intentos fallidos. Vuelve a probar en ${j.minutos} minutos.`;
   if (j.error === 'ya_avisado') return j.mensaje || 'Otra persona ya avisó de este pago.';
   if (j.error === 'sesion') return 'La sesión ha caducado. Vuelve a entrar desde el enlace del grupo o de organizador.';
-  if (j.error === 'estado_invalido') return 'Ese participante ya no está en revisión. Actualiza la lista.';
+  if (j.error === 'estado_invalido') return (typeof j.mensaje === 'string' && j.mensaje.trim()) ? j.mensaje : 'Ese participante ya no está en revisión. Actualiza la lista.';
   if (r.status === 429) return 'Demasiados intentos. Espera un poco.';
   if (typeof j.mensaje === 'string' && j.mensaje.trim()) return j.mensaje;
   return fallback;
@@ -860,9 +860,51 @@ function filaPublica(x) {
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
     x.estado === 'pendiente'
-      ? el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => abrirPago(x) }, 'Ya he pagado')
+      ? el('div', { class: 'flex shrink-0 flex-col items-stretch gap-1' },
+        el('button', { type: 'button', class: 'inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => abrirPago(x) }, 'Ya he pagado'),
+        el('button', { type: 'button', class: 'min-h-9 rounded-xl px-2 text-xs font-medium text-stone-500 underline underline-offset-2 hover:text-stone-800', onclick: () => confirmarNoPaga(x) }, 'No pago'),
+      )
       : null,
   );
+}
+
+function confirmarNoPaga(x) {
+  abrirModal((panel) => {
+    modalHeader(panel, 'No pago', x.nombre);
+    const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    panel.append(
+      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, `Se marcará la fila de ${x.nombre} como «No paga» y dejará de contar en el bote. El organizador lo verá y podrá cambiarlo si hace falta.`),
+      error,
+      el('div', { class: 'mt-4 flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'button', id: 'np-enviar', class: BTN_PRIMARY + ' flex-1', onclick: async () => {
+          const btn = document.getElementById('np-enviar');
+          error.classList.add('hidden');
+          btn.disabled = true; btn.textContent = 'Guardando…';
+          let r;
+          try {
+            r = await api(`/api/bote/${encodeURIComponent(S.tokenGrupo)}/no-paga`, {
+              method: 'POST', body: { participante_id: x.id },
+            });
+          } catch {
+            error.textContent = 'Sin conexión. No se ha guardado; inténtalo de nuevo cuando vuelva la red.';
+            error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'No pago';
+            return;
+          }
+          if (!r.ok) {
+            error.textContent = mensajeError(r);
+            error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'No pago';
+            if (r.status === 409) cargarPublico();
+            return;
+          }
+          guardarMisIds(S.tokenGrupo, [x.id]);
+          cerrarModal();
+          toast('Marcado como «No paga». El organizador lo verá.');
+          await cargarPublico();
+        } }, 'No pago'),
+      ),
+    );
+  });
 }
 
 function abrirPago(x) {
@@ -1291,7 +1333,7 @@ function filaOrg(x) {
           x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
         ),
         el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
-        el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${x.estado === 'no_paga' ? 'No paga' : money(importe)}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
+        el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${x.estado === 'no_paga' ? 'No paga' : money(importe)}${x.estado === 'no_paga' && !x.editado_por_organizador ? ' · indicado por el participante' : ''}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
         detalles.length ? el('div', { class: 'mt-0.5 text-xs text-stone-500' }, detalles.join(' · ')) : null,
         x.nota_privada || x.nota_es_publica
           ? el('div', { class: 'mt-1.5 rounded-xl px-3 py-2 text-sm ring-1 ' + (x.nota_es_publica ? 'bg-stone-50 text-stone-700 ring-stone-200' : 'bg-amber-50 text-amber-950 ring-amber-200') },

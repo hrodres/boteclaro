@@ -406,6 +406,33 @@ try {
       assert.match(elena, /Pendiente/);
       assert.ok(!elena.includes('Tú'));
       assert.match(await pE.locator('#lista-pub li', { hasText: 'Lucía Vidal' }).innerText(), /Tú/);
+      // Elena misma se declara «No pago» desde su fila
+      await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'No pago' }).click();
+      await pE.waitForSelector('#np-enviar');
+      await pE.locator('#np-enviar').click();
+      await pE.waitForSelector('[role=dialog]', { state: 'detached' });
+      await pE.waitForSelector('#lista-pub li:has-text("Elena Vidal") >> text=No paga');
+      const elena2 = await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).innerText();
+      assert.match(elena2, /No paga/);
+      assert.ok(!elena2.includes('Pendiente'));
+      assert.equal(await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Ya he pagado' }).count(), 0);
+      assert.equal(await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'No pago' }).count(), 0);
+      // sólo cuenta a quien paga: Lucía y Mateo + Pablo (en revisión los dos primeros, Pablo pendiente)
+      assert.match(await pE.locator('main').innerText(), /Faltan 1 de 3 personas/);
+      // panel del organizador: la fila queda No paga y marca que lo indicó el participante
+      const ctxO = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+      const pO = await ctxO.newPage();
+      pO.setDefaultTimeout(8000);
+      try {
+        await pO.goto(base + '/?o=' + b.token_organizador, { waitUntil: 'networkidle' });
+        await pO.fill('#pin', '123456');
+        await pO.getByRole('button', { name: 'Entrar' }).click();
+        await pO.waitForSelector('main li:has-text("Elena Vidal")');
+        const filaOrgElena = pO.locator('main li', { hasText: 'Elena Vidal' }).first();
+        const tOrg = await filaOrgElena.innerText();
+        assert.match(tOrg, /No paga/, 'TEXTO: ' + tOrg.replace(/\n/g, ' | '));
+        assert.match(tOrg, /indicado por el participante/, 'TEXTO: ' + tOrg.replace(/\n/g, ' | '));
+      } finally { await ctxO.close(); }
     } finally { await ctxE.close(); }
   });
 
