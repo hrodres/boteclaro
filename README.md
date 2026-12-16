@@ -46,26 +46,33 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   campo acepta varios nombres separados por líneas o comas (máximo 10): se
   crean varias filas pendientes, una por persona, y los que ya existan se
   omiten avisando. Así un padre puede apuntar a sus hijos y pagar solo por
-  ellos (o por varios) sin duplicarse a sí mismo. Cada fila se marca con «Ya he
-  pagado» por separado; tope fijo de 50 personas en total y sin duplicados
+  ellos (o por varios) sin duplicarse a sí mismo. Cada fila se avisa con
+  «Avisar» por separado; tope fijo de 50 personas en total y sin duplicados
   (normalizando tildes y mayúsculas). Si la lista está vacía es la acción
   principal. Las filas creadas o avisadas desde este móvil quedan marcadas
   como «Tú».
-- Buscador, filtros (Todos / Pendientes / Pagados) y agrupación por estado.
+- Buscador y filtros (Todos / Pendientes / Pagados / No pagan); el buscador
+  busca por nombre en cualquier estado. La lista se titula «Participantes».
 - En cada fila: nombre, estado, fecha del pago y nota pública.
 - «Avisar» solo en pendientes: abre un modal «Avisar al organizador» con dos
   opciones: «Ya he pagado» (método, nota privada por defecto con casilla para
-  hacerla pública) o «No pago» (avisa de que no paga en este bote; la fila
-  pasa a «No paga» igual que si lo marca el organizador, sale de «Faltan» y
-  de los totales, y en el panel se indica «indicado por el participante»).
-  No pisa un aviso de pago existente y es reversible por el organizador.
-  Comparte el límite de avisos (`POST /api/bote/:token/no-paga`).
+  hacerla pública) o «No pago» (avisa de que no paga en este bote y admite una
+  nota con el motivo; la fila pasa a «No paga» igual que si lo marca el
+  organizador, sale de «Faltan» y de los totales, y en el panel se indica
+  «indicado por el participante»). El campo de nota y su casilla de pública
+  siguen disponibles en ambas opciones; en «No pago» la etiqueta pasa a «¿Por
+  qué no pagas? (opcional)». No pisa un aviso de pago existente y es reversible
+  por el organizador. Comparte el límite de avisos
+  (`POST /api/bote/:token/no-paga`).
 - No se muestran totales de dinero, historial ni botones de edición.
 
 **Centro de control** (`/?o=<token>` + PIN)
 
 - Dinero verificado, en revisión y pendiente, barra de progreso y plazo.
 - Confirmar (solo en revisión) → Verificado. Rechazar → vuelve a Pendiente.
+  Los botones de cada participante (Confirmar / Rechazar / Editar) van en una
+  columna lateral a la derecha de la fila, como el botón de la vista del
+  colaborador. Mismos filtros que la vista pública (incluido «No pagan»).
 - Editar cualquier participante: nombre, estado, método, fecha y hora, nota.
   El estado incluye **No paga**: la fila queda en gris, sale de «Faltan», de los
   totales de dinero y de la barra (útil cuando la lista tiene padres pero la

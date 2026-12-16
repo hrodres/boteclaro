@@ -325,6 +325,9 @@
   .mr-1 {
     margin-right: var(--spacing);
   }
+  .mb-0\.5 {
+    margin-bottom: calc(var(--spacing) * 0.5);
+  }
   .mb-1 {
     margin-bottom: var(--spacing);
   }
@@ -466,6 +469,9 @@
   .w-56 {
     width: calc(var(--spacing) * 56);
   }
+  .w-\[108px\] {
+    width: 108px;
+  }
   .w-full {
     width: 100%;
   }
@@ -532,6 +538,9 @@
   }
   .items-start {
     align-items: flex-start;
+  }
+  .items-stretch {
+    align-items: stretch;
   }
   .justify-between {
     justify-content: space-between;
@@ -862,6 +871,9 @@
   }
   .text-center {
     text-align: center;
+  }
+  .text-right {
+    text-align: right;
   }
   .align-middle {
     vertical-align: middle;

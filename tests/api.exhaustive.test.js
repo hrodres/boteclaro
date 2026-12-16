@@ -385,20 +385,36 @@ test('exhaustivo participante: declarar «No paga» sale de faltan/dinero, es id
   try {
     const { grupo, cookie } = await createWithOrg(call);
     const pub = await call(`/api/bote/${grupo}`);
-    const [ana, luis, marta] = pub.json.participantes;
+    const porNombre = (n) => pub.json.participantes.find((x) => x.nombre === n);
+    const ana = porNombre('Ana'), luis = porNombre('Luis'), marta = porNombre('Marta');
     // aviso de Luis: ya no está pendiente
     assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: luis.id, metodo: 'bizum' } })).status, 200);
-    // Ana declara que no paga
-    const np = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: ana.id } });
+    // Ana declara que no paga, con motivo en la nota
+    const np = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: ana.id, nota: 'Mis hijos ya pagan por mí', nota_publica: false } });
     assert.equal(np.status, 200);
     assert.equal(np.json.estado, 'no_paga');
     const p2 = await call(`/api/bote/${grupo}`);
     assert.equal(p2.json.counts.no_pagan, 1);
-    assert.equal(p2.json.counts.total, 2);
-    assert.equal(p2.json.counts.pendientes, 1);   // solo Marta
-    assert.equal(p2.json.counts.en_revision, 1);
-    assert.equal(p2.json.participantes.find((x) => x.id === ana.id).estado, 'no_paga');
-    assert.equal(p2.json.participantes.find((x) => x.id === ana.id).editado_por_organizador, false);
+    assert.equal(p2.json.counts.total, 2);            // Luis (en revisión) + Marta
+    assert.equal(p2.json.counts.pendientes, 1);       // Marta
+    assert.equal(p2.json.counts.en_revision, 1);      // Luis
+    const anaPub = p2.json.participantes.find((x) => x.id === ana.id);
+    assert.equal(anaPub.estado, 'no_paga');
+    assert.equal(anaPub.editado_por_organizador, false);
+    assert.equal(anaPub.nota_publica, null);      // privada por defecto: no sale en público
+    const orgConNota = await call('/api/org/bote', { cookie });
+    const anaOrg = orgConNota.json.participantes.find((x) => x.id === ana.id);
+    assert.equal(anaOrg.nota_privada, 'Mis hijos ya pagan por mí');
+    const audAna = orgConNota.json.auditoria.find((x) => x.accion === 'no_paga_declarado' && x.participante_id === ana.id);
+    assert.ok(audAna, JSON.stringify(orgConNota.json.auditoria.slice(0, 4)));
+    assert.equal(audAna.detalle, 'Ana indica que no paga: Mis hijos ya pagan por mí');
+    // nota pública: se ve en la vista pública; nota > 300 → 400; nota no-string → 400
+    assert.equal((await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: marta.id, nota: 'x'.repeat(301) } })).status, 400);
+    assert.equal((await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: marta.id, nota: 123 } })).status, 400);
+    const npMarta = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: marta.id, nota: 'Al final no voy', nota_publica: true } });
+    assert.equal(npMarta.status, 200);
+    const pubMarta = (await call(`/api/bote/${grupo}`)).json.participantes.find((x) => x.id === marta.id);
+    assert.equal(pubMarta.nota_publica, 'Al final no voy');
     // repetir → 409; avisar pago sobre ella → 409 estado_invalido; Luis (en revisión) → 409
     const rep = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: ana.id } });
     assert.equal(rep.status, 409);
@@ -418,8 +434,10 @@ test('exhaustivo participante: declarar «No paga» sale de faltan/dinero, es id
     assert.equal(a.autor, 'participante');
     const back = await call(`/api/org/participantes/${ana.id}`, { method: 'PATCH', cookie, body: { estado: 'pendiente' } });
     assert.equal(back.status, 200);
-    assert.equal(back.json.counts.total, 3);
-    assert.equal(back.json.dinero.pendiente_centavos, 3000); // Ana 1500 + Marta 1500; Luis en revisión
+    assert.equal(back.json.counts.total, 2);      // Ana vuelve; Marta sigue no_paga
+    assert.equal(back.json.counts.pendientes, 1); // solo Ana pendiente
+    assert.equal(back.json.dinero.pendiente_centavos, 1500);
+    assert.equal(back.json.participantes.find((x) => x.id === ana.id).nota_privada, 'Mis hijos ya pagan por mí');
     // la cuota no queda bloqueada solo por un no_paga
   } finally { await close(); }
 });

@@ -259,7 +259,8 @@ try {
     const txtPub = await p2.locator('main').innerText();
     assert.match(txtPub, /Faltan 2 de 2 personas/);
     assert.match(txtPub, /Organiza: Héctor/);
-    assert.match(txtPub, /concepto «Cena fin de año»/);
+    assert.match(txtPub, /CONCEPTO[\s\S]*Cena fin de año/i);
+    assert.match(txtPub, /Envía el importe exacto con ese concepto/);
     await ctx2.close();
   });
 
@@ -416,6 +417,10 @@ try {
       assert.equal(await pE.locator('#bloque-pago').isVisible(), false);
       assert.equal(await pE.locator('#bloque-nopago').isVisible(), true);
       assert.equal(await pE.locator('#p-enviar').innerText(), 'No pago');
+      // el campo de nota sigue disponible con etiqueta de motivo
+      assert.equal(await pE.locator('#p-nota').isVisible(), true);
+      assert.match(await pE.locator('label:has(#p-nota)').innerText(), /¿Por qué no pagas\? \(opcional\)/);
+      await pE.fill('#p-nota', 'Mis hijos pagan por mí');
       await pE.locator('#p-enviar').click();
       await pE.waitForSelector('[role=dialog]', { state: 'detached' });
       await pE.waitForSelector('#lista-pub li:has-text("Elena Vidal") >> text=No paga');
@@ -438,6 +443,7 @@ try {
         const tOrg = await filaOrgElena.innerText();
         assert.match(tOrg, /No paga/, 'TEXTO: ' + tOrg.replace(/\n/g, ' | '));
         assert.match(tOrg, /indicado por el participante/, 'TEXTO: ' + tOrg.replace(/\n/g, ' | '));
+        assert.match(tOrg, /Mis hijos pagan por mí/, 'TEXTO: ' + tOrg.replace(/\n/g, ' | '));
       } finally { await ctxO.close(); }
     } finally { await ctxE.close(); }
   });
@@ -493,6 +499,56 @@ try {
       await p7.waitForSelector('[role=dialog]', { state: 'detached' });
       await p7.waitForFunction(() => document.querySelector('main')?.innerText.includes('2 personas') && !document.querySelector('main')?.innerText.includes('no paga'));
     } finally { await ctx7.close(); }
+  });
+
+  await check('filtro «No pagan» en pública y panel; botones del panel en columna lateral', async () => {
+    const r = await fetch(base + '/api/botes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo: 'Filtro No pagan', descripcion: '', cuota_centavos: 1500,
+        plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Ana', 'Luis', 'Marta'],
+      }),
+    });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    const orgLogin = await fetch(base + '/api/org/sesion', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: b.token_organizador, pin: '123456' }),
+    });
+    const cookie = orgLogin.headers.get('set-cookie').split(';')[0];
+    const pub = await (await fetch(`${base}/api/bote/${b.token_grupo}`)).json();
+    const marta = pub.participantes.find((x) => x.nombre === 'Marta');
+    const patch = await fetch(`${base}/api/org/participantes/${marta.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ estado: 'no_paga' }),
+    });
+    assert.equal(patch.status, 200);
+    const ctxF = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    const pF = await ctxF.newPage();
+    pF.setDefaultTimeout(8000);
+    try {
+      await pF.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      await pF.getByRole('button', { name: 'No pagan', exact: true }).click();
+      await pF.waitForSelector('#lista-pub li:has-text("Marta")');
+      assert.equal(await pF.locator('#lista-pub li').count(), 1);
+      await pF.getByRole('button', { name: 'Todos', exact: true }).click();
+      await pF.waitForSelector('#lista-pub li:has-text("Ana")');
+      // panel: filtro No pagan y botones Editar en columna lateral (misma fila)
+      await pF.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
+      await pF.fill('#pin', '123456');
+      await pF.getByRole('button', { name: 'Entrar' }).click();
+      await pF.waitForSelector('main li:has-text("Marta")');
+      const fila = pF.locator('main li', { hasText: 'Marta' }).first();
+      const btnEd = fila.getByRole('button', { name: 'Editar' });
+      const boxLi = await fila.boundingBox();
+      const boxBtn = await btnEd.boundingBox();
+      assert.ok(boxBtn.x > boxLi.x + boxLi.width / 2, 'Editar debe quedar a la derecha de la fila');
+      assert.ok(Math.abs((boxBtn.y + boxBtn.height / 2) - (boxLi.y + 60)) < 70);
+      await pF.getByRole('button', { name: 'No pagan', exact: true }).click();
+      await pF.waitForFunction(() => document.querySelectorAll('main ul li').length === 1);
+    } finally { await ctxF.close(); }
   });
 
   await check('cuenta atrás muestra segundos', async () => {

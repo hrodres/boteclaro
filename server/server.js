@@ -517,6 +517,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const body = await readBody(req);
       const pid = str(body.participante_id, 64);
       if (!pid) return fail(res, 400, 'validacion');
+      // La nota es opcional: sirve para explicar por qué no paga.
+      const notaRaw = body.nota === undefined || body.nota === null ? null : optStr(body.nota, 300);
+      if (body.nota !== undefined && body.nota !== null && notaRaw === null) return fail(res, 400, 'validacion', { campos: ['nota'] });
       const p = stmt.participante.get(pid, bote.id);
       if (!p) return fail(res, 404, 'no_encontrado');
       if (p.estado !== 'pendiente') {
@@ -526,16 +529,18 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
             : 'Esta persona ya tiene un pago avisado o verificado.',
         });
       }
+      const notaFinal = body.nota === undefined ? p.nota : notaRaw;
+      const notaPublicaFinal = body.nota_publica === undefined ? (p.nota_publica ? 1 : 0) : (body.nota_publica ? 1 : 0);
       const ts = nowIso();
       const r = db.prepare(
         `UPDATE participantes SET estado='no_paga', metodo=NULL, aviso_en=NULL, verificado_en=NULL,
-           importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=0
+           importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=0, nota=?, nota_publica=?
          WHERE id=? AND bote_id=? AND estado='pendiente' AND eliminado_en IS NULL`
-      ).run(pid, bote.id);
+      ).run(notaFinal, notaPublicaFinal, pid, bote.id);
       if (r.changes !== 1) {
         return fail(res, 409, 'estado_invalido', { mensaje: 'La fila ya no está pendiente. Actualiza la lista.' });
       }
-      addAudit(db, bote.id, pid, 'no_paga_declarado', `${p.nombre} indica que no paga`, 'participante', ts);
+      addAudit(db, bote.id, pid, 'no_paga_declarado', `${p.nombre} indica que no paga${notaFinal ? `: ${notaFinal}` : ''}`, 'participante', ts);
       return send(res, 200, { ok: true, estado: 'no_paga' });
     }
 
