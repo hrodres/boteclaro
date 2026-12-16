@@ -228,6 +228,53 @@ try {
     assert.match(clip, /\?b=/);
   });
 
+  await check('resumen y contadores: singular/plural con la unidad del bote', async () => {
+    const r = await fetch(base + '/api/botes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        titulo: 'Resumen grupo', descripcion: '', cuota_centavos: 1000, unidad: 'grupo',
+        plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Grupo A', 'Grupo B'],
+      }),
+    });
+    assert.equal(r.status, 201);
+    const b = await r.json();
+    const pub = await (await fetch(`${base}/api/bote/${b.token_grupo}`)).json();
+    const a = pub.participantes.find((p) => p.nombre === 'Grupo A');
+    const login = await fetch(base + '/api/org/sesion', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: b.token_organizador, pin: '123456' }),
+    });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const patch = await fetch(`${base}/api/org/participantes/${a.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ estado: 'verificado' }),
+    });
+    assert.equal(patch.status, 200);
+
+    const ctxR = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
+    await ctxR.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const pR = await ctxR.newPage();
+    pR.setDefaultTimeout(8000);
+    try {
+      await pR.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      const txt = await pR.locator('main').innerText();
+      assert.match(txt, /Falta 1 de 2 grupos/);
+      assert.match(txt, /2 grupos/);
+      await pR.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
+      await pR.waitForSelector('#pin');
+      await pR.fill('#pin', '123456');
+      await pR.getByRole('button', { name: 'Entrar' }).click();
+      await pR.waitForSelector('text=Copiar resumen para WhatsApp');
+      await pR.getByRole('button', { name: 'Copiar resumen para WhatsApp' }).click();
+      await pR.waitForSelector('text=Resumen copiado');
+      const clip = await pR.evaluate(() => navigator.clipboard.readText());
+      assert.match(clip, /Falta 1 de 2 grupos/);
+      assert.match(clip, /Cuota: 10,00\s?€ por grupo/);
+    } finally { await ctxR.close(); }
+  });
+
   await check('crear bote desde cero en 3 pasos', async () => {
     const ctx2 = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
     const p2 = await ctx2.newPage();

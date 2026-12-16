@@ -201,7 +201,7 @@ public/
   app.css       Tailwind compilado (generado)
   vendor/       qrcode-generator 1.4.4 (MIT)
 src/input.css   entrada de Tailwind
-tests/          api.test.js (node:test) y ui.smoke.mjs (Chromium)
+tests/          api.test.js, api.exhaustive.test.js y uso.test.js (node:test) y ui.*.mjs (Chromium)
 brand/          logo, icono y variante clara (SVG)
 docs/           capturas
 ```
@@ -209,7 +209,7 @@ docs/           capturas
 ## Pruebas
 
 ```bash
-npm test        # API: 10 pruebas con node:test
+npm test        # API + exhaustivas + prueba de uso real (node:test)
 npm run test:ui # UI con Chromium (playwright-core)
 ```
 

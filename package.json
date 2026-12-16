@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node server/server.js",
     "build": "tailwindcss -i src/input.css -o public/app.css",
-    "test": "node --test tests/api.test.js",
+    "test": "node --test tests/api.test.js tests/api.exhaustive.test.js tests/uso.test.js",
     "test:ui": "node tests/ui.smoke.mjs"
   },
   "keywords": [],
