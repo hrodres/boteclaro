@@ -406,17 +406,23 @@ try {
       assert.match(elena, /Pendiente/);
       assert.ok(!elena.includes('Tú'));
       assert.match(await pE.locator('#lista-pub li', { hasText: 'Lucía Vidal' }).innerText(), /Tú/);
-      // Elena misma se declara «No pago» desde su fila
-      await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'No pago' }).click();
-      await pE.waitForSelector('#np-enviar');
-      await pE.locator('#np-enviar').click();
+      // Elena misma se declara «No paga» desde el modal de «Ya he pagado»
+      await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Ya he pagado' }).click();
+      await pE.waitForSelector('[role=dialog]');
+      assert.equal(await pE.locator('#bloque-pago').isVisible(), true);
+      assert.equal(await pE.locator('#bloque-nopago').isVisible(), false);
+      assert.equal(await pE.locator('#p-enviar').innerText(), 'Avisar del pago');
+      await pE.locator('label:has-text("No pago") input[name=opcion][value=no_paga]').check({ force: true });
+      assert.equal(await pE.locator('#bloque-pago').isVisible(), false);
+      assert.equal(await pE.locator('#bloque-nopago').isVisible(), true);
+      assert.equal(await pE.locator('#p-enviar').innerText(), 'No pago');
+      await pE.locator('#p-enviar').click();
       await pE.waitForSelector('[role=dialog]', { state: 'detached' });
       await pE.waitForSelector('#lista-pub li:has-text("Elena Vidal") >> text=No paga');
       const elena2 = await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).innerText();
       assert.match(elena2, /No paga/);
       assert.ok(!elena2.includes('Pendiente'));
       assert.equal(await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Ya he pagado' }).count(), 0);
-      assert.equal(await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'No pago' }).count(), 0);
       // sólo cuenta a quien paga: Lucía y Mateo + Pablo (en revisión los dos primeros, Pablo pendiente)
       assert.match(await pE.locator('main').innerText(), /Faltan 1 de 3 personas/);
       // panel del organizador: la fila queda No paga y marca que lo indicó el participante

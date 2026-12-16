@@ -860,73 +860,45 @@ function filaPublica(x) {
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
     x.estado === 'pendiente'
-      ? el('div', { class: 'flex shrink-0 flex-col items-stretch gap-1' },
-        el('button', { type: 'button', class: 'inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => abrirPago(x) }, 'Ya he pagado'),
-        el('button', { type: 'button', class: 'min-h-9 rounded-xl px-2 text-xs font-medium text-stone-500 underline underline-offset-2 hover:text-stone-800', onclick: () => confirmarNoPaga(x) }, 'No pago'),
-      )
+      ? el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', onclick: () => abrirPago(x) }, 'Ya he pagado')
       : null,
   );
 }
 
-function confirmarNoPaga(x) {
-  abrirModal((panel) => {
-    modalHeader(panel, 'No pago', x.nombre);
-    const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
-    panel.append(
-      el('p', { class: 'text-sm leading-relaxed text-stone-600' }, `Se marcará la fila de ${x.nombre} como «No paga» y dejará de contar en el bote. El organizador lo verá y podrá cambiarlo si hace falta.`),
-      error,
-      el('div', { class: 'mt-4 flex gap-2' },
-        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
-        el('button', { type: 'button', id: 'np-enviar', class: BTN_PRIMARY + ' flex-1', onclick: async () => {
-          const btn = document.getElementById('np-enviar');
-          error.classList.add('hidden');
-          btn.disabled = true; btn.textContent = 'Guardando…';
-          let r;
-          try {
-            r = await api(`/api/bote/${encodeURIComponent(S.tokenGrupo)}/no-paga`, {
-              method: 'POST', body: { participante_id: x.id },
-            });
-          } catch {
-            error.textContent = 'Sin conexión. No se ha guardado; inténtalo de nuevo cuando vuelva la red.';
-            error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'No pago';
-            return;
-          }
-          if (!r.ok) {
-            error.textContent = mensajeError(r);
-            error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'No pago';
-            if (r.status === 409) cargarPublico();
-            return;
-          }
-          guardarMisIds(S.tokenGrupo, [x.id]);
-          cerrarModal();
-          toast('Marcado como «No paga». El organizador lo verá.');
-          await cargarPublico();
-        } }, 'No pago'),
-      ),
-    );
-  });
-}
-
 function abrirPago(x) {
   abrirModal((panel) => {
-    modalHeader(panel, 'Ya he pagado', `Avisas como ${x.nombre}`);
+    modalHeader(panel, 'Tu pago', `Avisas como ${x.nombre}`);
     const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
     const form = el('form', { class: 'space-y-4', novalidate: true }, (() => {
-      const radios = Object.entries(METODOS).map(([val, label], i) =>
+      const opcion = [['pago', 'Ya he pagado'], ['no_paga', 'No pago']].map(([val, label], i) =>
+        el('label', { class: 'block cursor-pointer' },
+          el('input', { type: 'radio', name: 'opcion', value: val, class: 'peer sr-only', checked: i === 0 }),
+          el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, label),
+        ));
+      const metodos = Object.entries(METODOS).map(([val, label], i) =>
         el('label', { class: 'block cursor-pointer' },
           el('input', { type: 'radio', name: 'metodo', value: val, class: 'peer sr-only', checked: i === 0 }),
           el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, label),
         ));
       return [
-        el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'El organizador comprobará el pago en su banco y lo marcará como verificado. Tú no tienes que hacer nada más.'),
+        el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Elige qué quieres avisar al organizador. Si es un pago, lo comprobará en su banco y lo marcará como verificado.'),
         el('fieldset', null,
-          el('legend', { class: 'mb-1.5 text-sm font-medium text-stone-700' }, '¿Cómo lo has pagado?'),
-          el('div', { class: 'grid grid-cols-2 gap-2' }, radios),
+          el('legend', { class: 'mb-1.5 text-sm font-medium text-stone-700' }, '¿Qué ha pasado?'),
+          el('div', { class: 'grid grid-cols-2 gap-2' }, opcion),
         ),
-        campo('Nota para el organizador (opcional)', el('textarea', { class: INPUT + ' min-h-[76px]', id: 'p-nota', maxlength: 300, placeholder: 'Ej.: Bizum del martes, a nombre de mi pareja…' })),
-        el('label', { class: 'flex cursor-pointer items-start gap-2.5 rounded-xl bg-stone-50 p-3' },
-          el('input', { type: 'checkbox', id: 'p-publica', class: 'mt-0.5 h-5 w-5 accent-emerald-600' }),
-          el('span', { class: 'text-sm leading-snug text-stone-700' }, 'Mostrar esta nota en la lista pública', el('span', { class: 'mt-0.5 block text-xs text-stone-500' }, 'Si no la marcas, solo la ve el organizador.')),
+        el('div', { id: 'bloque-pago', class: 'space-y-4' },
+          el('fieldset', null,
+            el('legend', { class: 'mb-1.5 text-sm font-medium text-stone-700' }, '¿Cómo lo has pagado?'),
+            el('div', { class: 'grid grid-cols-2 gap-2' }, metodos),
+          ),
+          campo('Nota para el organizador (opcional)', el('textarea', { class: INPUT + ' min-h-[76px]', id: 'p-nota', maxlength: 300, placeholder: 'Ej.: Bizum del martes, a nombre de mi pareja…' })),
+          el('label', { class: 'flex cursor-pointer items-start gap-2.5 rounded-xl bg-stone-50 p-3' },
+            el('input', { type: 'checkbox', id: 'p-publica', class: 'mt-0.5 h-5 w-5 accent-emerald-600' }),
+            el('span', { class: 'text-sm leading-snug text-stone-700' }, 'Mostrar esta nota en la lista pública', el('span', { class: 'mt-0.5 block text-xs text-stone-500' }, 'Si no la marcas, solo la ve el organizador.')),
+          ),
+        ),
+        el('div', { id: 'bloque-nopago', class: 'hidden' },
+          el('p', { class: 'rounded-xl bg-stone-50 px-3 py-2 text-sm leading-relaxed text-stone-700' }, `Se marcará la fila de ${x.nombre} como «No paga» y dejará de contar en el bote. El organizador lo verá y podrá cambiarlo si hace falta.`),
         ),
         error,
         el('div', { class: 'flex gap-2' },
@@ -935,33 +907,55 @@ function abrirPago(x) {
         ),
       ];
     })());
+    const bloquePago = form.querySelector('#bloque-pago');
+    const bloqueNoPago = form.querySelector('#bloque-nopago');
+    const btnEnviar = form.querySelector('#p-enviar');
+    const sincronizar = () => {
+      const esNoPago = form.querySelector('input[name=opcion]:checked')?.value === 'no_paga';
+      bloquePago.classList.toggle('hidden', esNoPago);
+      bloqueNoPago.classList.toggle('hidden', !esNoPago);
+      btnEnviar.textContent = esNoPago ? 'No pago' : 'Avisar del pago';
+    };
+    form.addEventListener('change', (e) => {
+      if (e.target?.name === 'opcion') { error.classList.add('hidden'); sincronizar(); }
+    });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       error.classList.add('hidden');
+      const esNoPago = form.querySelector('input[name=opcion]:checked')?.value === 'no_paga';
       const metodo = form.querySelector('input[name=metodo]:checked')?.value || 'bizum';
       const nota = document.getElementById('p-nota').value.trim();
       const notaPublica = document.getElementById('p-publica').checked;
       const btn = document.getElementById('p-enviar');
+      const textoBoton = esNoPago ? 'No pago' : 'Avisar del pago';
       btn.disabled = true; btn.textContent = 'Enviando…';
       let r;
       try {
-        r = await api(`/api/bote/${encodeURIComponent(S.tokenGrupo)}/avisos`, {
-          method: 'POST', body: { participante_id: x.id, metodo, nota: nota || null, nota_publica: notaPublica },
-        });
+        r = await api(
+          `/api/bote/${encodeURIComponent(S.tokenGrupo)}/${esNoPago ? 'no-paga' : 'avisos'}`,
+          {
+            method: 'POST',
+            body: esNoPago
+              ? { participante_id: x.id }
+              : { participante_id: x.id, metodo, nota: nota || null, nota_publica: notaPublica },
+          },
+        );
       } catch {
-        error.textContent = 'Sin conexión. No se ha guardado el aviso; inténtalo de nuevo cuando vuelva la red.';
-        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Avisar del pago';
+        error.textContent = esNoPago
+          ? 'Sin conexión. No se ha guardado; inténtalo de nuevo cuando vuelva la red.'
+          : 'Sin conexión. No se ha guardado el aviso; inténtalo de nuevo cuando vuelva la red.';
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = textoBoton;
         return;
       }
       if (!r.ok) {
         error.textContent = mensajeError(r);
-        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Avisar del pago';
+        error.classList.remove('hidden'); btn.disabled = false; btn.textContent = textoBoton;
         if (r.status === 409) cargarPublico();
         return;
       }
       guardarMisIds(S.tokenGrupo, [x.id]);
       cerrarModal();
-      toast('Aviso enviado. El organizador lo revisará.');
+      toast(esNoPago ? 'Marcado como «No paga». El organizador lo verá.' : 'Aviso enviado. El organizador lo revisará.');
       await cargarPublico();
     });
     panel.append(form);
