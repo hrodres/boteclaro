@@ -158,7 +158,8 @@ tu red sin HTTPS).
 - **Dos tokens por bote**: el del grupo (para ver y avisar) y el secreto de
   organizador (para el centro de control). 128 bits aleatorios; el de grupo se
   guarda con SHA-256 y el de organizador solo como hash.
-- **PIN de organizador**: 6–12 cifras, `scrypt` con sal, contador de intentos y
+- **PIN de organizador**: 6–12 cifras al crearlo o cambiarlo (el login admite también
+  PIN antiguos de 4–5 cifras ya guardados), `scrypt` con sal, contador de intentos y
   bloqueo de 15 minutos tras 5 fallos, en tabla. La sesión es una cookie
   `HttpOnly` `SameSite=Strict` de 12 h que se obtiene al validar el PIN.
 - **Separación de roles**: con el token de grupo no se puede verificar, editar
@@ -226,7 +227,8 @@ CHROME_PATH=/ruta/a/chrome npm run test:ui
   solo un atajo. Si se olvida el PIN, lo resuelve el administrador de la
   instalación (ver Admin más abajo).
 - Sin tiempo real: hasta 30 s de retraso.
-- Sin importes parciales ni pagos conjuntos: la cuota es por persona.
+- Sin importes parciales ni pagos conjuntos: cada fila paga una cuota entera
+  (por persona, familia, pareja o grupo, según la unidad del bote).
 - **Límite de peticiones por IP** en memoria (se reinicia al reiniciar el
   proceso): crear bote 10/h, avisos de pago 30/10 min, autoapuntado 20/10 min y
   login (PIN o admin) 20/10 min. Al pasarse responde `429 rate_limit` con

@@ -429,7 +429,7 @@ try {
       assert.ok(!elena2.includes('Pendiente'));
       assert.equal(await pE.locator('#lista-pub li', { hasText: 'Elena Vidal' }).getByRole('button', { name: 'Avisar' }).count(), 0);
       // sólo cuenta a quien paga: Lucía y Mateo + Pablo (en revisión los dos primeros, Pablo pendiente)
-      assert.match(await pE.locator('main').innerText(), /Faltan 1 de 3 personas/);
+      assert.match(await pE.locator('main').innerText(), /Falta 1 de 3 personas/);
       // panel del organizador: la fila queda No paga y marca que lo indicó el participante
       const ctxO = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'es-ES' });
       const pO = await ctxO.newPage();
@@ -478,14 +478,14 @@ try {
       await p7.waitForSelector('main li:has-text("Elena Vidal") >> text=No paga');
       const txt = await p7.locator('main').innerText();
       assert.match(txt, /No paga/);
-      assert.match(txt, /1 personas · 1 no paga/);
+      assert.match(txt, /1 persona · 1 no paga/);
       // pública: también excluida y sin botón Avisar en su fila
       await p7.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
       await p7.waitForSelector('#lista-pub li:has-text("Elena Vidal")');
       const filaPub = p7.locator('#lista-pub li', { hasText: 'Elena Vidal' });
       assert.match(await filaPub.innerText(), /No paga/);
       assert.equal(await filaPub.getByRole('button', { name: 'Avisar' }).count(), 0);
-      assert.match(await p7.locator('main').innerText(), /Faltan 1 de 1 personas/);
+      assert.match(await p7.locator('main').innerText(), /Falta 1 de 1 persona/);
       // reversible
       await p7.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
       if (await p7.locator('#pin').count()) {

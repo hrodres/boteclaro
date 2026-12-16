@@ -22,7 +22,7 @@ export function seedDemo(db, { now = new Date() } = {}) {
   ).run(
     id,
     'Regalo Profe Laura - 3ºB',
-    'Entre todos para el regalo de fin de curso de la profe Laura. Cada familia pone 15 € y lo organiza Carmen (delegada).',
+    'Entre todos para el regalo de fin de curso de la profe Laura. Cada persona pone 15 € y lo organiza Carmen (delegada).',
     1500,
     plazo,
     '600 123 456',

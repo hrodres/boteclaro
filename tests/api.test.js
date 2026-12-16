@@ -493,6 +493,27 @@ test('unidad de la cuota: persona por defecto, familia/pareja válidas, inválid
     const aviso = await call(`/api/bote/${tok}/avisos`, { method: 'POST', body: { participante_id: fam.id, metodo: 'bizum' } });
     assert.equal(aviso.status, 409);
     assert.match(aviso.json.mensaje, /Esta familia está marcada como «No paga»/);
+
+    // unidad grupo: concordancia en masculino y plural del tope
+    const g = await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'grupo', participantes: ['Grupo Rojo'] }) });
+    const gtok = g.json.token_grupo;
+    const gr = (await call(`/api/bote/${gtok}`)).json.participantes[0];
+    const glogin = await call('/api/org/sesion', { method: 'POST', body: { token: g.json.token_organizador, pin: '123456' } });
+    const gck = glogin.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call(`/api/org/participantes/${gr.id}`, { method: 'PATCH', cookie: gck, body: { estado: 'no_paga' } })).status, 200);
+    const gaviso = await call(`/api/bote/${gtok}/avisos`, { method: 'POST', body: { participante_id: gr.id, metodo: 'bizum' } });
+    assert.equal(gaviso.status, 409);
+    assert.match(gaviso.json.mensaje, /^Este grupo está marcado como «No paga»/);
+    const gnp = await call(`/api/bote/${gtok}/no-paga`, { method: 'POST', body: { participante_id: gr.id } });
+    assert.equal(gnp.status, 409);
+    assert.match(gnp.json.mensaje, /^Este grupo ya está marcado como «No paga»/);
+    const segundo = (await call('/api/botes', { method: 'POST', body: boteInput({ unidad: 'grupo', participantes: ['Grupo Azul'] }) }));
+    const stok2 = segundo.json.token_grupo;
+    const az = (await call(`/api/bote/${stok2}`)).json.participantes[0];
+    await call(`/api/bote/${stok2}/avisos`, { method: 'POST', body: { participante_id: az.id, metodo: 'bizum' } });
+    const dup = await call(`/api/bote/${stok2}/avisos`, { method: 'POST', body: { participante_id: az.id, metodo: 'bizum' } });
+    assert.equal(dup.status, 409);
+    assert.match(dup.json.mensaje, /^Otro grupo ya avisó/);
   } finally { await close(); }
 });
 

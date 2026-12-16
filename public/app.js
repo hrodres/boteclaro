@@ -15,6 +15,9 @@ const S = {
   agrupar: false,
   modalAbierto: false,
   ultimaSync: 0,
+  firmaPub: '',
+  firmaOrg: '',
+  orgReloj: null,
   reloj: null,
   polling: null,
   creado: null,
@@ -63,32 +66,32 @@ const ESTADOS = {
 
 const METODOS = { bizum: 'Bizum', efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
 
-// La cuota puede ser por persona, por familia o por pareja. Solo cambia el texto
+// La cuota puede ser por persona, por familia, por pareja o por grupo. Solo cambia el texto
 // que rodea a cada fila; el cálculo (una fila = un pago) es siempre el mismo.
 const UNIDADES = {
   persona: {
-    label: 'Por persona', por: 'por persona', plural: 'personas', corto: 'pers.',
+    label: 'Por persona', por: 'por persona', uno: 'persona', plural: 'personas', corto: 'pers.',
     cada: 'Cada persona', faltaAlguien: '¿Falta alguien? Añadir persona', anadirTitulo: 'Añadir personas',
     anadirNombre: 'Nombre o nombres', anadirUno: 'nombre',
     noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
     filaNoPaga: 'Esta persona no paga en este bote',
   },
   familia: {
-    label: 'Por familia', por: 'por familia', plural: 'familias', corto: 'fam.',
+    label: 'Por familia', por: 'por familia', uno: 'familia', plural: 'familias', corto: 'fam.',
     cada: 'Cada familia', faltaAlguien: '¿Falta alguna familia? Añadir familia', anadirTitulo: 'Añadir familias',
     anadirNombre: 'Nombre o nombres de la familia', anadirUno: 'familia',
     noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
     filaNoPaga: 'Esta familia no paga en este bote',
   },
   pareja: {
-    label: 'Por pareja', por: 'por pareja', plural: 'parejas', corto: 'parejas',
+    label: 'Por pareja', por: 'por pareja', uno: 'pareja', plural: 'parejas', corto: 'parejas',
     cada: 'Cada pareja', faltaAlguien: '¿Falta alguna pareja? Añadir pareja', anadirTitulo: 'Añadir parejas',
     anadirNombre: 'Nombre o nombres de la pareja', anadirUno: 'pareja',
     noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
     filaNoPaga: 'Esta pareja no paga en este bote',
   },
   grupo: {
-    label: 'Por grupo', por: 'por grupo', plural: 'grupos', corto: 'grupos',
+    label: 'Por grupo', por: 'por grupo', uno: 'grupo', plural: 'grupos', corto: 'grupos',
     cada: 'Cada grupo', faltaAlguien: '¿Falta algún grupo? Añadir grupo', anadirTitulo: 'Añadir grupos',
     anadirNombre: 'Nombre o nombres del grupo', anadirUno: 'grupo',
     noPaga: (n) => `${n} no paga${n === 1 ? '' : 'n'}`,
@@ -96,6 +99,7 @@ const UNIDADES = {
   },
 };
 const unidadDe = (bote) => UNIDADES[bote?.unidad] || UNIDADES.persona;
+const cuentaUnidad = (u, n) => `${n} ${n === 1 ? u.uno : u.plural}`;
 
 // ------------------------------------------------------------------ utilidades DOM
 function el(tag, attrs, ...kids) {
@@ -370,6 +374,7 @@ function iniciarReloj() {
 
 function pararReloj() {
   if (S.reloj) { clearInterval(S.reloj); S.reloj = null; }
+  if (S.orgReloj) { clearInterval(S.orgReloj); S.orgReloj = null; }
 }
 
 function iniciarPolling() {
@@ -390,18 +395,24 @@ async function refrescar(auto = true) {
 }
 
 // ------------------------------------------------------------------ carga de datos
+// Firma estable de la respuesta: ignora `ahora` para detectar cambios reales.
+const firmaDatos = (j) => JSON.stringify(j, (k, v) => (k === 'ahora' ? undefined : v));
+
 async function cargarPublico() {
   if (!S.tokenGrupo) return;
   try {
     const r = await api('/api/bote/' + encodeURIComponent(S.tokenGrupo));
     if (r.status === 404) { S.pub = null; S.networkError = false; S.cargando = false; S.view = 'noencontrado'; if (!S.modalAbierto) render(); return; }
     if (!r.ok) { S.networkError = true; S.cargando = false; if (!S.modalAbierto) render(); return; }
+    const firma = firmaDatos(r.json);
+    const igual = firma === S.firmaPub && !!S.pub && !S.networkError;
     S.pub = r.json;
+    S.firmaPub = firma;
     S.offset = Date.parse(r.json.ahora) - Date.now();
     S.ultimaSync = Date.now();
     S.networkError = false;
     S.cargando = false;
-    if (!S.modalAbierto) render();
+    if (!S.modalAbierto && !igual) render();
   } catch {
     S.networkError = true;
     S.cargando = false;
@@ -421,13 +432,16 @@ async function cargarOrg() {
       return;
     }
     if (!r.ok) { S.networkError = true; S.cargando = false; if (!S.modalAbierto) render(); return; }
+    const firma = firmaDatos(r.json);
+    const igual = firma === S.firmaOrg && !!S.org && !S.networkError;
     S.org = r.json;
+    S.firmaOrg = firma;
     if (r.json.bote?.token_grupo) S.tokenGrupo = r.json.bote.token_grupo;
     S.offset = Date.parse(r.json.ahora) - Date.now();
     S.ultimaSync = Date.now();
     S.networkError = false;
     S.cargando = false;
-    if (!S.modalAbierto) render();
+    if (!S.modalAbierto && !igual) render();
   } catch {
     S.networkError = true;
     S.cargando = false;
@@ -847,7 +861,7 @@ function renderPublic(app) {
       ),
       el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
         el('div', { class: 'flex items-baseline justify-between gap-2' },
-          el('h2', { class: 'text-base font-bold tracking-tight' }, c.pendientes === 0 ? '¡Ya está todo el mundo!' : `Faltan ${c.pendientes} de ${c.total} ${u.plural}`),
+          el('h2', { class: 'text-base font-bold tracking-tight' }, c.pendientes === 0 ? '¡Ya está todo el mundo!' : `${c.pendientes === 1 ? 'Falta' : 'Faltan'} ${c.pendientes} de ${cuentaUnidad(u, c.total)}`),
           c.en_revision ? el('span', { class: 'text-xs font-medium text-amber-700' }, `${c.en_revision} en revisión`) : null,
         ),
         el('div', { class: 'mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-stone-200', role: 'img', 'aria-label': `${c.verificados} verificados, ${c.en_revision} en revisión, ${c.pendientes} pendientes de ${c.total}` },
@@ -860,7 +874,7 @@ function renderPublic(app) {
       el('section', null,
         el('div', { class: 'mb-2 flex items-center justify-between px-1' },
           el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
-          el('span', { class: 'text-xs text-stone-500' }, `${c.total} ${u.plural}${c.no_pagan ? ` · ${u.noPaga(c.no_pagan)}` : ''}`),
+          el('span', { class: 'text-xs text-stone-500' }, `${cuentaUnidad(u, c.total)}${c.no_pagan ? ` · ${u.noPaga(c.no_pagan)}` : ''}`),
         ),
         el('div', { class: 'relative' },
           el('span', { class: 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400' }, icon('search', 'h-4 w-4')),
@@ -872,7 +886,7 @@ function renderPublic(app) {
           const lleno = p.participantes.length >= 50;
           return el('div', { id: 'apuntarse-zona', class: 'mt-3 flex flex-col items-center gap-1 px-1' },
             lleno
-              ? el('p', { class: 'text-xs text-stone-500' }, `La lista está llena (50 ${u.plural}).`)
+              ? el('p', { class: 'text-xs text-stone-500' }, `La lista está llena (${cuentaUnidad(u, 50)}).`)
               : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), u.faltaAlguien),
           );
         })(),
@@ -1079,7 +1093,7 @@ function abrirApuntarse() {
       error.classList.add('hidden');
       const nombres = separarNombres(document.getElementById('a-nombre').value);
       if (!nombres.length) { error.textContent = 'Escribe tu nombre.'; error.classList.remove('hidden'); return; }
-      if (nombres.length > MAX_NOMBRES_A_LA_VEZ) { error.textContent = `Puedes apuntar como máximo ${MAX_NOMBRES_A_LA_VEZ} ${u.plural} a la vez.`; error.classList.remove('hidden'); return; }
+      if (nombres.length > MAX_NOMBRES_A_LA_VEZ) { error.textContent = `Puedes apuntar como máximo ${cuentaUnidad(u, MAX_NOMBRES_A_LA_VEZ)} a la vez.`; error.classList.remove('hidden'); return; }
       if (nombres.some((n) => n.length > 60)) { error.textContent = 'Cada nombre puede tener como máximo 60 caracteres.'; error.classList.remove('hidden'); return; }
       const btn = document.getElementById('a-enviar');
       btn.disabled = true; btn.textContent = 'Añadiendo…';
@@ -1104,11 +1118,11 @@ function abrirApuntarse() {
       guardarMisIds(S.tokenGrupo, creados.map((p) => p.id));
       cerrarModal();
       if (omitidos.length) {
-        toast(`${creados.length} apuntado${creados.length === 1 ? '' : 's'}. Ya estaban: ${omitidos.map((o) => o.nombre).join(', ')}.`);
+        toast(`${creados.length} ${creados.length === 1 ? u.uno : u.plural} apuntado${creados.length === 1 ? '' : 's'}. Ya estaban: ${omitidos.map((o) => o.nombre).join(', ')}.`);
       } else if (creados.length === 1) {
         toast('Añadido a la lista. Pulsa «Avisar» en su fila cuando pagues.');
       } else {
-        toast(`${creados.length} ${u.plural} apuntadas. Pulsa «Avisar» en la fila de cada una.`);
+        toast(`${creados.length} ${u.plural} apuntados. Pulsa «Avisar» en su fila.`);
       }
       await cargarPublico();
     });
@@ -1166,7 +1180,7 @@ async function clicModoOrganizador() {
         e.preventDefault();
         err.classList.add('hidden');
         const pin = input.value.trim();
-        if (!/^\d{4,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
+        if (!/^\d{4,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 4 y 12 cifras.'; err.classList.remove('hidden'); return; }
         const btn = form.querySelector('button[type=submit]');
         btn.disabled = true; btn.textContent = 'Comprobando…';
         const r = await intentarLoginPin(token, pin);
@@ -1238,7 +1252,7 @@ function renderPin(app) {
                   e.preventDefault();
                   err.classList.add('hidden');
                   const pin = input.value.trim();
-                  if (!/^\d{4,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
+                  if (!/^\d{4,12}$/.test(pin)) { err.textContent = 'El PIN tiene entre 4 y 12 cifras.'; err.classList.remove('hidden'); return; }
                   const btn = form.querySelector('button[type=submit]');
                   btn.disabled = true; btn.textContent = 'Comprobando…';
                   const r = await intentarLoginPin(S.orgToken || S.tokenGrupo, pin);
@@ -1351,7 +1365,7 @@ function renderOrg(app) {
   const seccionLista = el('section', null,
     el('div', { class: 'mb-2 flex items-center justify-between px-1' },
       el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
-      el('span', { class: 'text-xs text-stone-500' }, `${c.total} ${u.plural}${c.no_pagan ? ` · ${u.noPaga(c.no_pagan)}` : ''}`),
+      el('span', { class: 'text-xs text-stone-500' }, `${cuentaUnidad(u, c.total)}${c.no_pagan ? ` · ${u.noPaga(c.no_pagan)}` : ''}`),
     ),
     filtrosOrg,
     cont,
@@ -1394,14 +1408,13 @@ function renderOrg(app) {
     ),
   );
   iniciarReloj();
-  // actualiza el texto "quedan X" del plazo en el panel con el mismo reloj
-  if (S.reloj) {
-    const id = setInterval(() => {
-      const n = document.getElementById('org-restante');
-      if (!n || !S.org) { clearInterval(id); return; }
-      n.textContent = textoRestante(S.org.bote.plazo);
-    }, 30000);
-  }
+  // actualiza el texto "quedan X" del plazo en el panel (un único intervalo)
+  if (S.orgReloj) clearInterval(S.orgReloj);
+  S.orgReloj = setInterval(() => {
+    const n = document.getElementById('org-restante');
+    if (!n || !S.org) { clearInterval(S.orgReloj); S.orgReloj = null; return; }
+    n.textContent = textoRestante(S.org.bote.plazo);
+  }, 30000);
 }
 
 function construirListaOrg() {
@@ -1618,13 +1631,13 @@ function abrirEditarBote() {
       campo('Organiza', el('input', { class: INPUT, id: 'b-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: b.organizador })),
       campo('¿La cuota es por…?', el('select', { class: INPUT, id: 'b-unidad' },
         ...Object.entries(UNIDADES).map(([val, uo]) => el('option', { value: val, selected: b.unidad === val }, uo.label)),
-      ), 'Solo cambia el texto de la lista (persona, familia o pareja); cada fila sigue siendo un pago.'),
+      ), 'Solo cambia el texto de la lista (persona, familia, pareja o grupo); cada fila sigue siendo un pago.'),
       campo(`Cuota ${unidadDe(b).por} (€)`, el('input', { class: INPUT + (cuotaBloqueada ? ' bg-stone-100 text-stone-500' : ''), id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2), disabled: cuotaBloqueada }), cuotaBloqueada ? 'Hay pagos registrados: la cuota ya no se puede cambiar. Si necesitas otra cuota, crea un bote nuevo.' : 'Lo ya verificado conserva el importe con el que se registró.'),
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'b-plazo', type: 'datetime-local', value: toLocalInput(b.plazo) })),
       campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
       campo('Concepto del pago', el('input', { class: INPUT, id: 'b-concepto', maxlength: 80, placeholder: 'Si lo dejas vacío, se usa el título', value: b.concepto })),
       campo('Enlace de pago', el('input', { class: INPUT, id: 'b-enlace', type: 'url', maxlength: 500, placeholder: 'https://…', value: b.enlace_pago })),
-      campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 12, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, El PIN anterior deja de funcionar.'),
+      campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 12, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, el PIN anterior deja de funcionar.'),
       err,
       el('div', { class: 'flex gap-2' },
         el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
@@ -1702,6 +1715,7 @@ async function copiarResumen() {
 
 function resumenWhatsApp(d) {
   const b = d.bote, c = d.counts;
+  const u = unidadDe(b);
   const link = location.origin + '/?b=' + b.token_grupo;
   const porEstado = { pendiente: [], en_revision: [], verificado: [], no_paga: [] };
   for (const p of d.participantes) (porEstado[p.estado] || porEstado.pendiente).push(p.nombre);
@@ -1718,7 +1732,7 @@ function resumenWhatsApp(d) {
   lines.push(`⏳ ${plazo} · hasta el ${fechaCorta(b.plazo)}`);
   if (b.bizum) lines.push(`📱 Bizum: ${b.bizum}`);
   if (b.enlace_pago) lines.push(`🔗 Pagar: ${b.enlace_pago}`);
-  lines.push(`👥 Faltan ${c.faltan} de ${c.total} · ${c.verificados} verificados, ${c.en_revision} en revisión`);
+  lines.push(`👥 ${c.faltan === 1 ? 'Falta' : 'Faltan'} ${c.faltan} de ${cuentaUnidad(u, c.total)} · ${c.verificados} verificados, ${c.en_revision} en revisión`);
   lines.push('');
   if (porEstado.verificado.length) lines.push(`✅ Verificados (${porEstado.verificado.length}): ${porEstado.verificado.join(', ')}`);
   if (porEstado.en_revision.length) lines.push(`🟡 En revisión (${porEstado.en_revision.length}): ${porEstado.en_revision.join(', ')}`);

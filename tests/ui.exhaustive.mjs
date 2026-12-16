@@ -255,7 +255,7 @@ try {
       await page.waitForSelector('#pin');
       await page.fill('#pin', '12');
       await page.getByRole('button', { name: 'Entrar' }).click();
-      await page.waitForSelector('[role=alert]:has-text("El PIN tiene entre 6 y 12 cifras.")');
+      await page.waitForSelector('[role=alert]:has-text("El PIN tiene entre 4 y 12 cifras.")');
       for (let i = 1; i <= 4; i++) {
         await page.fill('#pin', '000000');
         await page.getByRole('button', { name: 'Entrar' }).click();

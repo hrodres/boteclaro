@@ -224,6 +224,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
   const UNIDADES = ['persona', 'familia', 'pareja', 'grupo'];
   const unidadTxt = (bote) => ({ persona: 'persona', familia: 'familia', pareja: 'pareja', grupo: 'grupo' }[bote?.unidad] || 'persona');
   const unidadPlural = (bote) => ({ persona: 'personas', familia: 'familias', pareja: 'parejas', grupo: 'grupos' }[bote?.unidad] || 'personas');
+  const estaTxt = (bote) => (bote?.unidad === 'grupo' ? 'Este' : 'Esta');
+  const otraTxt = (bote) => (bote?.unidad === 'grupo' ? 'Otro' : 'Otra');
+  const marcadaTxt = (bote) => (bote?.unidad === 'grupo' ? 'marcado' : 'marcada');
 
   const stmt = {
     boteByGrupo: db.prepare('SELECT * FROM botes WHERE token_grupo_hash = ? AND borrado_en IS NULL'),
@@ -495,11 +498,11 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const p = stmt.participante.get(pid, bote.id);
       if (!p) return fail(res, 404, 'no_encontrado');
       if (p.estado === 'no_paga') {
-        return fail(res, 409, 'estado_invalido', { mensaje: `Esta ${unidadTxt(bote)} está marcada como «No paga» en este bote.` });
+        return fail(res, 409, 'estado_invalido', { mensaje: `${estaTxt(bote)} ${unidadTxt(bote)} está ${marcadaTxt(bote)} como «No paga» en este bote.` });
       }
       if (p.estado !== 'pendiente') {
         return fail(res, 409, 'ya_avisado', {
-          mensaje: `Otra ${unidadTxt(bote)} ya avisó de este pago. El organizador lo está revisando.`,
+          mensaje: `${otraTxt(bote)} ${unidadTxt(bote)} ya avisó de este pago. El organizador lo está revisando.`,
         });
       }
       const ts = nowIso();
@@ -511,7 +514,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       ).run(metodo, nota, notaPublica, ts, bote.cuota_centavos, fuera, pid, bote.id);
       if (r.changes !== 1) {
         return fail(res, 409, 'ya_avisado', {
-          mensaje: `Otra ${unidadTxt(bote)} ya avisó de este pago. El organizador lo está revisando.`,
+          mensaje: `${otraTxt(bote)} ${unidadTxt(bote)} ya avisó de este pago. El organizador lo está revisando.`,
         });
       }
       addAudit(db, bote.id, pid, 'aviso_pago', `${p.nombre} avisa: ${metodo}${fuera ? ' (fuera de plazo)' : ''}`, 'participante', ts);
@@ -535,8 +538,8 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (p.estado !== 'pendiente') {
         return fail(res, 409, 'estado_invalido', {
           mensaje: p.estado === 'no_paga'
-            ? `Esta ${unidadTxt(bote)} ya está marcada como «No paga».`
-            : `Esta ${unidadTxt(bote)} ya tiene un pago avisado o verificado.`,
+            ? `${estaTxt(bote)} ${unidadTxt(bote)} ya está ${marcadaTxt(bote)} como «No paga».`
+            : `${estaTxt(bote)} ${unidadTxt(bote)} ya tiene un pago avisado o verificado.`,
         });
       }
       const notaFinal = body.nota === undefined ? p.nota : notaRaw;
