@@ -312,6 +312,15 @@ try {
     assert.match(await fila.innerText(), /Tú/);
     assert.match(await fila.innerText(), /Pendiente/);
     assert.match(await p5.locator('#apuntarse-zona').innerText(), /Ya estás en la lista/);
+    // ya listada, Elena puede añadir a sus hijos sin repetirse
+    await p5.getByRole('button', { name: 'Añadir hijos o personas que pagas' }).click();
+    await p5.waitForSelector('#a-nombre');
+    await p5.fill('#a-nombre', 'Nuria Test\nHijo Uno\nHija Dos');
+    await p5.getByRole('button', { name: 'Añadir a la lista', exact: true }).click();
+    await p5.waitForSelector('[role=dialog]', { state: 'detached' });
+    await p5.waitForSelector('#lista-pub li:has-text("Hijo Uno")');
+    await p5.waitForSelector('#lista-pub li:has-text("Hija Dos")');
+    assert.match(await p5.locator('#lista-pub li', { hasText: 'Hijo Uno' }).innerText(), /Tú/);
     // duplicado: debe mostrar error
     const token5 = new URL(urlGrupo).searchParams.get('b');
     const dup = await p5.evaluate(async ({ token }) => {
