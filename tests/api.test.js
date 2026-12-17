@@ -740,3 +740,53 @@ test('rechazar un aviso marca «aviso rechazado» y no «editado por el organiza
     assert.equal(p.aviso_rechazado, false);
   } finally { await close(); }
 });
+
+test('cerrar el bote: finalizar bloquea avisos y altas, la vista pública lo refleja y reabrir lo deshace', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo, cookie } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    assert.equal(pub.json.cerrado_en, null);
+    // reabrir un bote abierto no vale
+    assert.equal((await call('/api/org/bote/reabrir', { method: 'POST', cookie })).status, 409);
+
+    const fin = await call('/api/org/bote/finalizar', { method: 'POST', cookie });
+    assert.equal(fin.status, 200);
+    assert.ok(fin.json.bote.cerrado_en);
+
+    const tras = await call(`/api/bote/${grupo}`);
+    assert.ok(tras.json.cerrado_en);
+    const pid = tras.json.participantes[0].id;
+    // aviso de pago bloqueado
+    const av = await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } });
+    assert.equal(av.status, 409);
+    assert.equal(av.json.error, 'cerrado');
+    // no paga bloqueado
+    const np = await call(`/api/bote/${grupo}/no-paga`, { method: 'POST', body: { participante_id: pid } });
+    assert.equal(np.status, 409);
+    assert.equal(np.json.error, 'cerrado');
+    // apuntarse bloqueado
+    const ap = await call(`/api/bote/${grupo}/apuntarse`, { method: 'POST', body: { nombres: ['Nueva'] } });
+    assert.equal(ap.status, 409);
+    assert.equal(ap.json.error, 'cerrado');
+    // no ha cambiado nada
+    const intacto = await call(`/api/bote/${grupo}`);
+    assert.equal(intacto.json.participantes[0].estado, 'pendiente');
+    assert.equal(intacto.json.counts.total, 3);
+
+    // finalizar dos veces no vale
+    assert.equal((await call('/api/org/bote/finalizar', { method: 'POST', cookie })).status, 409);
+
+    // reabrir
+    const re = await call('/api/org/bote/reabrir', { method: 'POST', cookie });
+    assert.equal(re.status, 200);
+    assert.equal(re.json.bote.cerrado_en, null);
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } })).status, 200);
+
+    // el historial recoge ambos movimientos
+    const org = await call('/api/org/bote', { cookie });
+    const acciones = org.json.auditoria.map((x) => x.accion);
+    assert.ok(acciones.includes('bote_finalizado'));
+    assert.ok(acciones.includes('bote_reabierto'));
+  } finally { await close(); }
+});

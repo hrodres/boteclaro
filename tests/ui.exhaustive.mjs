@@ -424,6 +424,55 @@ try {
     } finally { await ctx.close(); }
   });
 
+  await check('organizador: finalizar bote, vista pública cerrada, bloqueos y reabrir', async () => {
+    const b = await apiCreate({ titulo: 'Bote para cerrar' });
+    const { ctx, page } = await newPage();
+    try {
+      // cerrado todavía no: se puede avisar
+      await page.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#countdown');
+      assert.equal(await page.locator('#apuntarse-zona button').count(), 1);
+
+      // el organizador entra y finaliza
+      await page.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
+      await page.fill('#pin', '123456');
+      await page.getByRole('button', { name: 'Entrar' }).click();
+      await page.waitForSelector('text=Centro de control');
+      await page.getByRole('button', { name: 'Finalizar bote' }).click();
+      await page.waitForSelector('#btn-finalizar-si');
+      await page.getByRole('button', { name: 'Finalizar bote' }).last().click();
+      await page.waitForSelector('#btn-reabrir');
+      assert.match(await page.locator('main').innerText(), /Bote cerrado/);
+      assert.equal(await page.locator('#btn-finalizar').count(), 0);
+
+      // vista pública: cartel, sin contador, sin Avisar, sin altas
+      await page.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      const txt = await page.locator('main').innerText();
+      assert.match(txt, /Bote cerrado/);
+      assert.match(txt, /Finalizado el/);
+      assert.equal(await page.locator('#countdown').count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Avisar' }).count(), 0);
+      assert.equal(await page.locator('#apuntarse-zona button').count(), 0);
+      assert.match(await page.locator('#apuntarse-zona').innerText(), /cerrado/);
+      // la API rechaza avisos
+      const pub = await (await fetch(`${base}/api/bote/${b.token_grupo}`)).json();
+      const r = await fetch(`${base}/api/bote/${b.token_grupo}/avisos`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ participante_id: pub.participantes[0].id, metodo: 'bizum' }),
+      });
+      assert.equal(r.status, 409);
+
+      // reabrir
+      await page.goto(`${base}/?o=${b.token_organizador}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#btn-reabrir');
+      await page.getByRole('button', { name: 'Reabrir bote' }).click();
+      await page.waitForSelector('#btn-finalizar');
+      await page.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#countdown');
+      assert.equal(await page.getByRole('button', { name: 'Avisar' }).count(), 2);
+    } finally { await ctx.close(); }
+  });
+
   // ------------------------------------------------------- 6. admin
   await check('admin: contraseña incorrecta, bloqueo, login, regenerar, reset PIN y borrar', async () => {
     const b = await apiCreate({ titulo: 'Bote admin prueba' });

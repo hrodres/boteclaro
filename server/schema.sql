@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS botes (
   pin_bloqueado_hasta TEXT,
   creado_en TEXT NOT NULL,
   borrado_en TEXT,
+  cerrado_en TEXT,                       -- ISO UTC cuando el organizador finaliza el bote
   es_demo INTEGER NOT NULL DEFAULT 0
 );
 

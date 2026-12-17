@@ -286,6 +286,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       cuota_centavos: bote.cuota_centavos,
       plazo: bote.plazo,
       creado_en: bote.creado_en,
+      cerrado_en: bote.cerrado_en || null,
       es_demo: !!bote.es_demo,
       token_grupo: bote.token_grupo,
       counts: counts(rows),
@@ -318,6 +319,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         concepto: bote.concepto,
         unidad: bote.unidad,
         creado_en: bote.creado_en,
+        cerrado_en: bote.cerrado_en || null,
         token_grupo: bote.token_grupo,
         es_demo: !!bote.es_demo,
         cuota_bloqueada: rows.some((p) => (p.estado !== 'pendiente' && p.estado !== 'no_paga') || p.aviso_en || p.importe_centavos != null),
@@ -522,6 +524,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         organizador: bote.organizador,
         concepto: bote.concepto,
         unidad: bote.unidad,
+        cerrado_en: bote.cerrado_en || null,
         counts: counts(rows),
         participantes: rows.map(publicParticipante),
         ahora: nowIso(),
@@ -534,6 +537,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (!limitar(req, res, 'avisos')) return;
       const bote = stmt.boteByGrupo.get(sha256(m[1]));
       if (!bote) return fail(res, 404, 'no_encontrado');
+      if (bote.cerrado_en) return fail(res, 409, 'cerrado', { mensaje: 'El bote está cerrado. El organizador ya no acepta más avisos.' });
       const body = await readBody(req);
       const pid = str(body.participante_id, 64);
       const aceptados = String(bote.metodos || '').split(',').filter(Boolean);
@@ -575,6 +579,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (!limitar(req, res, 'avisos')) return;
       const bote = stmt.boteByGrupo.get(sha256(m[1]));
       if (!bote) return fail(res, 404, 'no_encontrado');
+      if (bote.cerrado_en) return fail(res, 409, 'cerrado', { mensaje: 'El bote está cerrado. El organizador ya no acepta más cambios.' });
       const body = await readBody(req);
       const pid = str(body.participante_id, 64);
       if (!pid) return fail(res, 400, 'validacion');
@@ -611,6 +616,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (!limitar(req, res, 'apuntarse')) return;
       const bote = stmt.boteByGrupo.get(sha256(m[1]));
       if (!bote) return fail(res, 404, 'no_encontrado');
+      if (bote.cerrado_en) return fail(res, 409, 'cerrado', { mensaje: 'El bote está cerrado. El organizador ya no acepta nuevas personas.' });
       const body = await readBody(req);
       // Acepta { nombres: [...] } (varios) y el antiguo { nombre: '...' }.
       let entrantes;
@@ -800,6 +806,22 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
 
       if (pathname === '/api/org/bote' && method === 'GET') {
         return send(res, 200, { ...orgPayload(bote), ahora: nowIso() });
+      }
+
+      if (pathname === '/api/org/bote/finalizar' && method === 'POST') {
+        if (bote.cerrado_en) return fail(res, 409, 'ya_cerrado', { mensaje: 'El bote ya está cerrado.' });
+        const ts = nowIso();
+        db.prepare('UPDATE botes SET cerrado_en=? WHERE id=?').run(ts, bote.id);
+        addAudit(db, bote.id, null, 'bote_finalizado', 'El organizador finaliza el bote', 'organizador', ts);
+        return send(res, 200, { ...orgPayload(stmt.boteById.get(bote.id)), ahora: nowIso() });
+      }
+
+      if (pathname === '/api/org/bote/reabrir' && method === 'POST') {
+        if (!bote.cerrado_en) return fail(res, 409, 'abierto', { mensaje: 'El bote no está cerrado.' });
+        const ts = nowIso();
+        db.prepare('UPDATE botes SET cerrado_en=NULL WHERE id=?').run(bote.id);
+        addAudit(db, bote.id, null, 'bote_reabierto', 'El organizador reabre el bote', 'organizador', ts);
+        return send(res, 200, { ...orgPayload(stmt.boteById.get(bote.id)), ahora: nowIso() });
       }
 
       if (pathname === '/api/org/bote' && method === 'PATCH') {

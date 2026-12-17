@@ -226,6 +226,7 @@ function mensajeError(r, fallback = 'Algo no ha ido bien. Inténtalo de nuevo.')
   if (j.error === 'ya_avisado') return j.mensaje || 'Otra persona ya avisó de este pago.';
   if (j.error === 'sesion') return 'La sesión ha caducado. Vuelve a entrar desde el enlace del grupo o de organizador.';
   if (j.error === 'estado_invalido') return (typeof j.mensaje === 'string' && j.mensaje.trim()) ? j.mensaje : 'Ese participante ya no está en revisión. Actualiza la lista.';
+  if (j.error === 'cerrado') return j.mensaje || 'El bote está cerrado.';
   if (r.status === 429) return 'Demasiados intentos. Espera un poco.';
   if (typeof j.mensaje === 'string' && j.mensaje.trim()) return j.mensaje;
   return fallback;
@@ -342,6 +343,16 @@ function pintarReloj() {
   const plazo = S.pub?.plazo || S.org?.bote?.plazo;
   const root = document.getElementById('countdown');
   if (!plazo || !root) return;
+  const cerrado = S.pub?.cerrado_en || S.org?.bote?.cerrado_en;
+  if (cerrado) {
+    for (const k of ['d', 'h', 'm', 's']) root.querySelector(`[data-cd="${k}"]`).textContent = '0';
+    const nota = document.getElementById('cd-nota');
+    if (nota) {
+      nota.textContent = `Bote cerrado el ${fechaCorta(cerrado)}`;
+      nota.className = 'mt-2 text-center text-xs font-medium text-stone-600';
+    }
+    return;
+  }
   const ms = restante(plazo);
   const vencido = ms <= 0;
   const naranja = !vencido && ms < 86400000;
@@ -377,6 +388,7 @@ function construirCountdown() {
 function iniciarReloj() {
   if (S.reloj) clearInterval(S.reloj);
   pintarReloj();
+  if (S.view === 'public' && S.pub?.cerrado_en) { S.reloj = null; return; }
   S.reloj = setInterval(pintarReloj, 1000);
 }
 
@@ -915,7 +927,11 @@ function renderPublic(app) {
             el('div', { class: 'text-xs font-medium text-emerald-800/80' }, u.por),
           ),
         ),
-        el('div', { class: 'mt-4' }, construirCountdown()),
+        p.cerrado_en
+          ? el('div', { class: 'mt-4 rounded-2xl bg-stone-100 px-4 py-3 text-sm font-medium text-stone-700 ring-1 ring-stone-200' },
+            icon('lock', 'h-4 w-4'), ' Bote cerrado',
+            el('p', { class: 'mt-1 text-xs font-normal text-stone-500' }, `Finalizado el ${fechaLarga(p.cerrado_en)}. La lista ya no admite avisos ni altas.`))
+          : el('div', { class: 'mt-4' }, construirCountdown()),
       ),
       el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
         el('div', { class: 'flex items-baseline justify-between gap-2' },
@@ -928,7 +944,12 @@ function renderPublic(app) {
         ),
         el('p', { class: 'mt-2 text-xs leading-relaxed text-stone-500' }, `${hechos} de ${c.total} ya se han movido (${pctPagado} %). Avisar es solo un aviso: si es un pago, el organizador lo comprueba en su banco y lo da por bueno.`),
       ),
-      tarjetaPago,
+      p.cerrado_en
+        ? el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
+          el('h2', { class: 'flex items-center gap-1.5 text-base font-bold tracking-tight text-stone-700' }, icon('lock', 'h-4 w-4'), 'Bote cerrado'),
+          el('p', { class: 'mt-2 text-sm leading-relaxed text-stone-600' }, `El organizador finalizó este bote el ${fechaLarga(p.cerrado_en)}. La lista se queda como está y ya no se aceptan avisos de pago ni altas.`),
+        )
+        : tarjetaPago,
       el('section', null,
         el('div', { class: 'mb-2 flex items-center justify-between px-1' },
           el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
@@ -943,9 +964,11 @@ function renderPublic(app) {
         (() => {
           const lleno = p.participantes.length >= 50;
           return el('div', { id: 'apuntarse-zona', class: 'mt-3 flex flex-col items-center gap-1 px-1' },
-            lleno
-              ? el('p', { class: 'text-xs text-stone-500' }, `La lista está llena (${cuentaUnidad(u, 50)}).`)
-              : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), u.faltaAlguien),
+            p.cerrado_en
+              ? el('p', { class: 'text-xs text-stone-500' }, 'El bote está cerrado: la lista ya no admite altas.')
+              : lleno
+                ? el('p', { class: 'text-xs text-stone-500' }, `La lista está llena (${cuentaUnidad(u, 50)}).`)
+                : el('button', { type: 'button', class: (c.total === 0 ? BTN_PRIMARY + ' w-full' : BTN_SECONDARY + ' w-full'), onclick: abrirApuntarse }, icon('plus', 'h-4 w-4'), u.faltaAlguien),
           );
         })(),
       ),
@@ -993,13 +1016,14 @@ function filaPublica(x) {
       x.aviso_rechazado && x.estado === 'pendiente' ? el('p', { class: 'mt-1 text-[11px] font-semibold text-red-700' }, 'Aviso rechazado por el organizador') : null,
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
-    x.estado === 'pendiente'
+    x.estado === 'pendiente' && !S.pub?.cerrado_en
       ? el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': `Avisar sobre ${x.nombre}`, onclick: () => abrirPago(x) }, 'Avisar')
       : null,
   );
 }
 
 function abrirPago(x) {
+  if (S.pub?.cerrado_en) { toast('El bote está cerrado.', 'error'); return; }
   abrirModal((panel) => {
     modalHeader(panel, 'Avisar al organizador', `Avisas como ${x.nombre}`);
     const error = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
@@ -1375,10 +1399,15 @@ function renderOrg(app) {
       m.en_revision_centavos ? el('div', { class: 'bg-amber-400', style: `width:${pct(m.en_revision_centavos)}%` }) : null,
     ),
     el('p', { class: 'mt-2 text-xs text-stone-500' }, `${money(m.verificado_centavos)} verificados de ${money(m.total_centavos)} en el bote. Cuota actual: ${money(b.cuota_centavos)}.`),
-    el('div', { class: 'mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200' },
-      el('div', { class: 'text-xs text-stone-600' }, el('span', { class: 'font-semibold text-stone-900' }, 'Plazo: '), fechaLarga(b.plazo)),
-      el('span', { class: 'text-xs font-semibold tabular-nums text-stone-700', id: 'org-restante' }, textoRestante(b.plazo)),
-    ),
+    b.cerrado_en
+      ? el('div', { class: 'mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-100 px-3 py-2 ring-1 ring-stone-200' },
+        el('div', { class: 'text-xs text-stone-700' }, el('span', { class: 'inline-flex items-center gap-1 font-semibold text-stone-900' }, icon('lock', 'h-3.5 w-3.5'), 'Bote cerrado'), el('span', { class: 'block text-[11px] text-stone-500' }, `Finalizado el ${fechaLarga(b.cerrado_en)}`)),
+        el('button', { type: 'button', id: 'btn-reabrir', class: BTN_SECONDARY + ' shrink-0 px-3 text-xs', onclick: reabrirBote }, 'Reabrir bote'),
+      )
+      : el('div', { class: 'mt-3 flex items-center justify-between gap-2 rounded-2xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200' },
+        el('div', { class: 'text-xs text-stone-600' }, el('span', { class: 'font-semibold text-stone-900' }, 'Plazo: '), fechaLarga(b.plazo)),
+        el('span', { class: 'text-xs font-semibold tabular-nums text-stone-700', id: 'org-restante' }, textoRestante(b.plazo)),
+      ),
     el('div', { class: 'mt-4 space-y-3' },
       el('div', null,
         el('p', { class: 'mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500' }, 'Compartir con el grupo'),
@@ -1395,6 +1424,9 @@ function renderOrg(app) {
         el('div', { class: 'grid grid-cols-2 gap-2' },
           el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirAnadir }, icon('plus', 'h-4 w-4'), u.anadirTitulo),
           el('button', { type: 'button', class: BTN_SECONDARY, onclick: abrirEditarBote }, icon('edit', 'h-4 w-4'), 'Editar bote'),
+          b.cerrado_en
+            ? null
+            : el('button', { type: 'button', id: 'btn-finalizar', class: BTN_SECONDARY + ' col-span-2', onclick: abrirFinalizar }, icon('lock', 'h-4 w-4'), 'Finalizar bote'),
         ),
       ),
     ),
@@ -1472,6 +1504,7 @@ function renderOrg(app) {
   S.orgReloj = setInterval(() => {
     const n = document.getElementById('org-restante');
     if (!n || !S.org) { clearInterval(S.orgReloj); S.orgReloj = null; return; }
+    if (S.org.bote.cerrado_en) return;
     n.textContent = textoRestante(S.org.bote.plazo);
   }, 30000);
 }
@@ -1783,6 +1816,52 @@ function abrirEditarBote() {
   });
 }
 
+function abrirFinalizar() {
+  abrirModal((panel) => {
+    modalHeader(panel, 'Finalizar bote', 'La lista queda en solo lectura');
+    const err = el('p', { class: 'hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700', role: 'alert' });
+    panel.append(
+      el('div', { class: 'space-y-2 text-sm leading-relaxed text-stone-700' },
+        el('p', null, 'Al finalizar el bote:'),
+        el('ul', { class: 'list-disc space-y-1 pl-5' },
+          el('li', null, 'Se para el contador y se muestra «Bote cerrado» con la fecha.'),
+          el('li', null, 'Nadie más puede avisar pagos, marcar «No paga» ni apuntarse.'),
+          el('li', null, 'La lista, el dinero y el historial se siguen viendo como hasta ahora.'),
+        ),
+        el('p', { class: 'rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600' }, 'Podrás reabrirlo desde el panel si necesitas volver a aceptar avisos.'),
+      ),
+      err,
+      el('div', { class: 'mt-4 flex gap-2' },
+        el('button', { type: 'button', class: BTN_SECONDARY + ' flex-1', onclick: () => cerrarModal() }, 'Cancelar'),
+        el('button', { type: 'button', id: 'btn-finalizar-si', class: BTN_PRIMARY + ' flex-1' }, icon('lock', 'h-4 w-4'), 'Finalizar bote'),
+      ),
+    );
+    const btn = panel.querySelector('#btn-finalizar-si');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true; btn.textContent = 'Finalizando…';
+      let r;
+      try { r = await api('/api/org/bote/finalizar', { method: 'POST' }); }
+      catch { err.textContent = 'Sin conexión. No se ha finalizado el bote.'; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Finalizar bote'; return; }
+      if (!r.ok) {
+        if (r.status === 401) { S.view = 'pin'; render(); return; }
+        err.textContent = mensajeError(r); err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Finalizar bote'; return;
+      }
+      S.org = r.json;
+      cerrarModal(true);
+      toast('Bote finalizado. La lista queda en solo lectura.');
+      render();
+    });
+  });
+}
+
+async function reabrirBote() {
+  const r = await accion(() => api('/api/org/bote/reabrir', { method: 'POST' }));
+  if (!r) return;
+  S.org = r.json;
+  toast('Bote reabierto. Vuelve a aceptar avisos.');
+  render();
+}
+
 async function copiarResumen() {
   // datos frescos antes de copiar
   try {
@@ -1808,7 +1887,9 @@ function resumenWhatsApp(d) {
   lines.push('');
   lines.push(`💶 Cuota: ${money(b.cuota_centavos)} ${unidadDe(b).por}`);
   if (b.bizum && b.concepto) lines.push(`📝 Concepto: ${b.concepto}`);
-  lines.push(`⏳ ${plazo} · hasta el ${fechaCorta(b.plazo)}`);
+  lines.push(b.cerrado_en
+    ? `🔒 Bote cerrado el ${fechaCorta(b.cerrado_en)}`
+    : `⏳ ${plazo} · hasta el ${fechaCorta(b.plazo)}`);
   if (b.bizum) lines.push(`📱 Bizum: ${b.bizum}`);
   if (b.enlace_pago) lines.push(`🔗 Pagar: ${b.enlace_pago}`);
   lines.push(`👥 ${c.faltan === 1 ? 'Falta' : 'Faltan'} ${c.faltan} de ${cuentaUnidad(u, c.total)} · ${c.verificados} verificados, ${c.en_revision} en revisión`);

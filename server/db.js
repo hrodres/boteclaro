@@ -20,6 +20,7 @@ export function openDb(file) {
   if (!cols.includes('unidad')) db.exec("ALTER TABLE botes ADD COLUMN unidad TEXT NOT NULL DEFAULT 'persona'");
   if (!cols.includes('iban')) db.exec("ALTER TABLE botes ADD COLUMN iban TEXT NOT NULL DEFAULT ''");
   if (!cols.includes('metodos')) db.exec("ALTER TABLE botes ADD COLUMN metodos TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes('cerrado_en')) db.exec('ALTER TABLE botes ADD COLUMN cerrado_en TEXT');
   // Botes anteriores: derivar las formas de pago de lo que ya tenían (Bizum y/o enlace).
   const sinMetodos = db.prepare("SELECT id, bizum, enlace_pago, es_demo FROM botes WHERE metodos = ''").all();
   const updMetodos = db.prepare('UPDATE botes SET metodos = ?, iban = CASE WHEN iban = ? THEN ? ELSE iban END WHERE id = ?');

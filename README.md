@@ -72,6 +72,11 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   qué no pagas? (opcional)». No pisa un aviso de pago existente y es reversible
   por el organizador. Comparte el límite de avisos
   (`POST /api/bote/:token/no-paga`).
+- **Bote cerrado**: si el organizador finalizó el bote, la ficha muestra
+  «Bote cerrado» con la fecha, el contador desaparece, se oculta «Cómo pagar»,
+  las filas pendientes ya no tienen «Avisar» y la zona de altas dice que la
+  lista no admite altas. La API responde 409 `cerrado` a avisos, «No paga» y
+  autoapuntado.
 - No se muestran totales de dinero, historial ni botones de edición.
 
 **Centro de control** (`/?o=<token>` + PIN)
@@ -84,7 +89,14 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   pública (incluido «No pagan»).
 - Acciones del organizador agrupadas en dos bloques: «Compartir con el grupo»
   (Copiar resumen para WhatsApp, Copiar enlace, Ver como participante) y
-  «Gestionar el bote» (Añadir personas, Editar bote).
+  «Gestionar el bote» (Añadir personas, Editar bote y Finalizar bote).
+- **Finalizar bote**: abre una confirmación que explica que se para el
+  contador, se muestra «Bote cerrado» con la fecha y nadie más puede avisar,
+  marcar «No paga» ni apuntarse (la lista, el dinero y el historial siguen
+  visibles). Queda en el historial como `bote_finalizado`. Mientras está
+  cerrado, la fila del plazo se sustituye por «Bote cerrado» con la fecha y un
+  botón «Reabrir bote» (`bote_reabierto` en el historial). El resumen de
+  WhatsApp cambia el plazo por «🔒 Bote cerrado el …».
 - Editar cualquier participante: nombre, estado, método, fecha y hora, nota.
   El estado incluye **No paga**: la fila queda en gris, sale de «Faltan», de los
   totales de dinero y de la barra (útil cuando la lista tiene padres pero la
