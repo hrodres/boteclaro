@@ -882,24 +882,24 @@ function renderPublic(app) {
         el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
       ));
     }
-    pasosPago.push(paso('Cuánto',
+    pasosPago.push(paso('Importe',
       caja(iconoMet('wallet'),
         el('div', { class: 'min-w-0 flex-1' },
           etiquetaMet('Importe'),
           el('p', { class: 'flex flex-wrap items-baseline gap-x-1.5' },
             el('span', { class: 'text-2xl font-extrabold tabular-nums leading-tight tracking-tight text-emerald-700' }, money(p.cuota_centavos)),
             el('span', { class: 'text-sm font-medium text-stone-600' }, u.por))))));
-    pasosPago.push(paso('Cómo',
+    pasosPago.push(paso('Método',
       el('div', { class: 'space-y-2' }, opciones)));
     if (metodos.includes('bizum') || metodos.includes('transferencia')) {
-      pasosPago.push(paso('Qué',
+      pasosPago.push(paso('Concepto',
         el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Pon de concepto:'),
         caja(el('span', { class: 'min-w-0 flex-1 truncate text-base font-bold text-stone-900' }, conceptoPago),
           btnCopiarPrimario('Copiar concepto ' + conceptoPago, conceptoPago, 'Concepto copiado')),
         el('p', { class: 'mt-1 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.')));
     }
   }
-  pasosPago.push(paso('Aviso',
+  pasosPago.push(paso('Avisar',
     el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Cuando hayas pagado, pulsa «Avisar» en tu fila (aquí abajo). El organizador lo comprueba en su banco y lo marca como verificado.')));
 
   const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },

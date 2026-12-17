@@ -40,16 +40,16 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado y las filas
   «No paga» no cuentan en Y.
-- Tarjeta «Cómo pagar» como pasos numerados: 1) Cuánto: el importe en su caja
+- Tarjeta «Cómo pagar» como pasos numerados: 1) Importe: el importe en su caja
   gris con icono, etiqueta «Importe», cifra grande en verde («15,00 €») y
   «por persona» (o familia/pareja/grupo) al lado;
-  2) Cómo: los métodos que acepte el bote, cada uno en su caja gris con icono
+  2) Método: los métodos que acepte el bote, cada uno en su caja gris con icono
   en círculo — Bizum (etiqueta, teléfono y botón Copiar), transferencia con
   IBAN (etiqueta, IBAN y botón Copiar), efectivo («En efectivo, en mano al
   organizador») y/o enlace de pago («Abrir enlace» y «Ver QR» en una fila; el
-  QR solo existe cuando hay enlace); 3) Qué: «Pon de concepto:» con el texto
+  QR solo existe cuando hay enlace); 3) Concepto: «Pon de concepto:» con el texto
   en su caja, botón Copiar y la ayuda «Así el organizador reconoce tu pago en
-  el banco» (solo si hay Bizum o transferencia); 4) Aviso: «Avisa en la lista»
+  el banco» (solo si hay Bizum o transferencia); 4) Avisar: «Avisa en la lista»
   pulsando «Avisar» en tu fila. El concepto es opcional (si está vacío se usa
   el título). Si el organizador aún no indicó método, la tarjeta solo dice eso.
 - Añadir a la lista: el botón «¿Falta alguien? Añadir persona» está siempre
