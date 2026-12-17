@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-const CHROME = process.env.CHROME_PATH || '/root/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome';
+const CHROME = process.env.CHROME_PATH || chromium.executablePath();
 const PORT = 8123;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-ui-'));
 const root = path.resolve(import.meta.dirname, '..');
