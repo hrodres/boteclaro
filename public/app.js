@@ -1137,6 +1137,8 @@ async function clicModoOrganizador() {
     if (r.ok) {
       S.org = r.json;
       S.offset = Date.parse(r.json.ahora) - Date.now();
+      S.busqueda = '';
+      S.filtro = 'todos';
       S.view = 'org'; S.ultimaSync = Date.now(); S.cargando = false;
       render(); iniciarPolling();
       return;

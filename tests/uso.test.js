@@ -173,6 +173,21 @@ test('prueba de uso real: servidor real, demo, unidades, tope y plazo vencido', 
     }
   });
 
+  await t.test('orden: los nombres pegados en bloque salen en el orden escrito', async () => {
+    const nombres = ['Zoe', 'Ana', 'Marta', 'Luis', 'Bea', 'Carlos', 'Nuria', 'Iván', 'Olga', 'Pablo'];
+    const creado = await api('/api/botes', {
+      method: 'POST',
+      body: {
+        titulo: 'Uso orden', descripcion: '', cuota_centavos: 1000, plazo: plazo(),
+        pin: '123456', participantes: nombres,
+      },
+    });
+    assert.equal(creado.status, 201);
+    const pub = await api(`/api/bote/${creado.json.token_grupo}`);
+    const orden = pub.json.participantes.map((p) => p.nombre);
+    assert.deepEqual(orden, nombres);
+  });
+
   await t.test('plazo vencido: el aviso se marca «fuera de plazo» y queda en auditoría', async () => {
     const creado = await api('/api/botes', {
       method: 'POST',

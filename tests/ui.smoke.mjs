@@ -193,6 +193,24 @@ try {
     await page.waitForSelector('main li:has-text("David Torres") >> text=Verificado');
   });
 
+  await check('panel organizador: buscador filtra y no se hereda de la vista pública', async () => {
+    // se busca en la vista pública y se entra al panel sin recargar la página
+    await page.goto(urlGrupo, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#buscar');
+    await page.fill('#buscar', 'marta');
+    await page.getByRole('button', { name: 'Modo Organizador' }).click();
+    await page.waitForSelector('text=Copiar resumen para WhatsApp');
+    assert.equal(await page.locator('#buscar-org').inputValue(), '', 'la búsqueda del panel debe empezar vacía');
+    assert.ok((await page.locator('main').innerText()).includes('David Torres'), 'la lista del panel no debe heredar el filtro');
+    await page.fill('#buscar-org', 'zzzz');
+    await page.waitForSelector('text=No hay participantes que coincidan');
+    await page.fill('#buscar-org', 'david');
+    await page.waitForSelector('main li:has-text("David Torres")');
+    assert.ok(!(await page.locator('main').innerText()).includes('Elena Vidal'));
+    await page.fill('#buscar-org', '');
+    await page.waitForSelector('main li:has-text("Elena Vidal")');
+  });
+
   await check('confirmar un pendiente no ofrece botón Confirmar', async () => {
     const fila = page.locator('main li', { hasText: 'Elena Vidal' }).first();
     assert.equal(await fila.getByRole('button', { name: 'Confirmar' }).count(), 0);
