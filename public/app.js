@@ -840,65 +840,66 @@ function renderPublic(app) {
   const conceptoPago = (p.concepto || p.titulo || '').trim();
 
   const numPaso = (n) => el('span', { class: 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-bold tabular-nums text-white', 'aria-hidden': 'true' }, String(n));
+  const paso = (titulo, ...hijos) => el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
+    el('div', { class: 'min-w-0 flex-1 pt-0.5' },
+      el('p', { class: 'font-semibold leading-snug text-stone-900' }, titulo),
+      ...hijos,
+    ));
+  const btnCopiar = (aria, valor, toast) => el('button', {
+    type: 'button',
+    class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50',
+    'aria-label': aria, onclick: () => copiar(valor, toast),
+  }, icon('copy', 'h-4 w-4'), 'Copiar');
+  const filaMetodo = (ico, etiqueta, valor, ...extra) => el('li', { class: 'flex items-center gap-2.5 py-2' },
+    el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700' }, icon(ico, 'h-4 w-4')),
+    el('div', { class: 'min-w-0 flex-1' },
+      etiqueta ? el('p', { class: 'text-xs font-medium text-stone-500' }, etiqueta) : null,
+      valor,
+    ),
+    ...extra,
+  );
   const pasosPago = [];
   const metodos = metodosBote(p);
   if (metodos.length) {
     const opciones = [];
     if (metodos.includes('bizum') && p.bizum) {
-      opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 ring-1 ring-stone-200' },
-        el('div', { class: 'min-w-0 flex-1' },
-          el('div', { class: 'flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-stone-500' }, icon('phone', 'h-3.5 w-3.5'), 'Bizum'),
-          el('div', { class: 'text-lg font-bold tabular-nums tracking-tight text-stone-900' }, p.bizum)),
-        el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar número de Bizum ' + p.bizum, onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
-      ));
+      opciones.push(filaMetodo('phone', 'Bizum',
+        el('p', { class: 'text-lg font-bold tabular-nums leading-tight text-stone-900' }, p.bizum),
+        btnCopiar('Copiar número de Bizum ' + p.bizum, p.bizum, 'Número copiado')));
     }
     if (metodos.includes('transferencia') && p.iban) {
-      opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 ring-1 ring-stone-200' },
-        el('div', { class: 'min-w-0 flex-1' },
-          el('div', { class: 'flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-stone-500' }, icon('banco', 'h-3.5 w-3.5'), 'Transferencia'),
-          el('div', { class: 'break-all text-sm font-bold tracking-tight text-stone-900' }, p.iban)),
-        el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar IBAN ' + p.iban, onclick: () => copiar(p.iban, 'IBAN copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
-      ));
+      opciones.push(filaMetodo('banco', 'Transferencia',
+        el('p', { class: 'break-all text-sm font-bold leading-snug text-stone-900' }, p.iban),
+        btnCopiar('Copiar IBAN ' + p.iban, p.iban, 'IBAN copiado')));
     }
     if (metodos.includes('efectivo')) {
-      opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 text-sm leading-relaxed text-stone-700 ring-1 ring-stone-200' },
-        el('span', { class: 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-stone-600 ring-1 ring-stone-200' }, icon('efectivo', 'h-4 w-4')),
-        el('p', null, p.organizador ? `En efectivo, en mano a ${p.organizador}.` : 'En efectivo, en mano al organizador.')));
+      opciones.push(filaMetodo('efectivo', 'Efectivo',
+        el('p', { class: 'text-sm leading-relaxed text-stone-700' }, p.organizador ? `En mano a ${p.organizador}.` : 'En mano al organizador.')));
     }
     if (metodos.includes('enlace') && p.enlace_pago) {
-      opciones.push(el('div', { class: 'grid grid-cols-2 gap-2' },
-        el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' w-full text-sm', 'aria-label': 'Abrir enlace de pago' }, icon('link', 'h-4 w-4'), 'Abrir enlace'),
-        el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
-      ));
-    }
-    pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
-      el('div', { class: 'min-w-0 flex-1' },
-        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Cuánto'),
-        el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-700' }, 'Paga ', el('span', { class: 'font-extrabold text-emerald-700' }, money(p.cuota_centavos)), ' ', u.por),
-      )));
-    pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
-      el('div', { class: 'min-w-0 flex-1' },
-        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Cómo'),
-        el('div', { class: 'mt-2 space-y-2' }, opciones),
-      )));
-    if (metodos.includes('bizum') || metodos.includes('transferencia')) {
-      pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
-        el('div', { class: 'min-w-0 flex-1' },
-          el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Qué'),
-          el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Pon de concepto:'),
-          el('div', { class: 'mt-1.5 flex items-center gap-2' },
-            el('span', { class: 'min-w-0 flex-1 truncate rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold text-stone-900 ring-1 ring-stone-200' }, conceptoPago),
-            el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
-          ),
-          el('p', { class: 'mt-1 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.'),
+      opciones.push(el('li', { class: 'py-2' },
+        el('div', { class: 'grid grid-cols-2 gap-2' },
+          el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' w-full text-sm', 'aria-label': 'Abrir enlace de pago' }, icon('link', 'h-4 w-4'), 'Abrir enlace'),
+          el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
         )));
     }
+    pasosPago.push(paso('Cuánto',
+      el('p', { class: 'mt-1 flex flex-wrap items-baseline gap-x-1.5' },
+        el('span', { class: 'text-3xl font-extrabold tabular-nums tracking-tight text-emerald-700' }, money(p.cuota_centavos)),
+        el('span', { class: 'text-sm font-medium text-stone-600' }, u.por))));
+    pasosPago.push(paso('Cómo',
+      el('ul', { class: 'mt-1 divide-y divide-stone-100' }, opciones)));
+    if (metodos.includes('bizum') || metodos.includes('transferencia')) {
+      pasosPago.push(paso('Qué',
+        el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Pon de concepto:'),
+        el('div', { class: 'flex items-center gap-2' },
+          el('span', { class: 'min-w-0 flex-1 break-words text-base font-bold leading-snug text-stone-900' }, conceptoPago),
+          btnCopiar('Copiar concepto ' + conceptoPago, conceptoPago, 'Concepto copiado')),
+        el('p', { class: 'mt-0.5 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.')));
+    }
   }
-  pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
-    el('div', { class: 'min-w-0 flex-1' },
-      el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Aviso'),
-      el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Cuando hayas pagado, pulsa «Avisar» en tu fila (aquí abajo). El organizador lo comprueba en su banco y lo marca como verificado.'),
-    )));
+  pasosPago.push(paso('Aviso',
+    el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Cuando hayas pagado, pulsa «Avisar» en tu fila (aquí abajo). El organizador lo comprueba en su banco y lo marca como verificado.')));
 
   const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
     el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),

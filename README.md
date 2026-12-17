@@ -40,16 +40,17 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado y las filas
   «No paga» no cuentan en Y.
-- Tarjeta «Cómo pagar» como pasos numerados: 1) Cuánto: «Paga 15,00 € por
-  persona» (o familia/pareja/grupo); 2) Cómo: los métodos que acepte el bote
-  — Bizum (botón Copiar), transferencia con IBAN (botón Copiar), efectivo
-  («en mano al organizador») y/o enlace de pago («Abrir enlace» y «Ver QR» en
-  una fila; el QR solo existe cuando hay enlace); 3) Qué: «Pon de concepto:»
-  con el texto, botón Copiar y la ayuda «Así el organizador reconoce tu pago
-  en el banco» (solo si hay Bizum o transferencia); 4) Aviso: «Avisa en la
-  lista» pulsando «Avisar» en tu fila. El concepto es opcional (si está vacío
-  se usa el título). Si el organizador aún no indicó método, la tarjeta solo
-  dice eso.
+- Tarjeta «Cómo pagar» como pasos numerados: 1) Cuánto: el importe grande
+  («15,00 €» en verde) seguido de «por persona» (o familia/pareja/grupo);
+  2) Cómo: los métodos que acepte el bote en una lista limpia sin recuadros,
+  cada uno con su icono — Bizum (botón Copiar), transferencia con IBAN (botón
+  Copiar), efectivo («En mano al organizador») y/o enlace de pago («Abrir
+  enlace» y «Ver QR» en una fila; el QR solo existe cuando hay enlace);
+  3) Qué: «Pon de concepto:» con el texto, botón Copiar y la ayuda «Así el
+  organizador reconoce tu pago en el banco» (solo si hay Bizum o
+  transferencia); 4) Aviso: «Avisa en la lista» pulsando «Avisar» en tu fila.
+  El concepto es opcional (si está vacío se usa el título). Si el organizador
+  aún no indicó método, la tarjeta solo dice eso.
 - Añadir a la lista: el botón «¿Falta alguien? Añadir persona» está siempre
   visible (mientras no se llegue a 50), esté o no quien pulsa en la lista. El
   campo acepta varios nombres separados por líneas o comas (máximo 10): se

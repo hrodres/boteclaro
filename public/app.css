@@ -615,6 +615,9 @@
     border-top-width: calc(1px * var(--tw-divide-y-reverse));
     border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
   }
+  :where(.divide-stone-100 > :not(:last-child)) {
+    border-color: var(--color-stone-100);
+  }
   :where(.divide-stone-200\/70 > :not(:last-child)) {
     border-color: color-mix(in srgb, oklch(92.3% 0.003 48.717) 70%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -852,6 +855,9 @@
   .py-8 {
     padding-block: calc(var(--spacing) * 8);
   }
+  .pt-0\.5 {
+    padding-top: calc(var(--spacing) * 0.5);
+  }
   .pt-1 {
     padding-top: var(--spacing);
   }
@@ -986,6 +992,9 @@
   .tracking-wider {
     --tw-tracking: var(--tracking-wider);
     letter-spacing: var(--tracking-wider);
+  }
+  .break-words {
+    overflow-wrap: break-word;
   }
   .break-all {
     word-break: break-all;
@@ -1199,6 +1208,9 @@
   @media (hover: hover) {
     .hover\:bg-amber-50:hover {
       background-color: var(--color-amber-50);
+    }
+    .hover\:bg-emerald-50:hover {
+      background-color: var(--color-emerald-50);
     }
     .hover\:bg-emerald-700:hover {
       background-color: var(--color-emerald-700);

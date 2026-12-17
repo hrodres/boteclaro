@@ -641,7 +641,7 @@ try {
       await pU.goto(`${base}/?b=${b.token_grupo}`, { waitUntil: 'networkidle' });
       const txt = await pU.locator('main').innerText();
       assert.match(txt, /Faltan 2 de 2 familias/);
-      assert.match(txt, /Paga 15,00\s?€ por familia/);
+      assert.match(txt, /15,00\s?€[\s\S]*por familia/);
       assert.match(txt, /2 familias/);
       assert.equal(await pU.getByRole('button', { name: '¿Falta alguna familia? Añadir familia' }).count(), 1);
       assert.ok(!/personas/.test(txt), 'no debe decir personas en un bote por familia: ' + txt.slice(0, 200));
