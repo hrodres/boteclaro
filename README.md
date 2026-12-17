@@ -101,7 +101,8 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 **Portada** (`/`)
 
 - Crear un bote en tres pasos (el bote con la unidad de cuota, plazo y pago, personas y PIN) y obtener
-  los dos enlaces: el del grupo y el secreto de organizador.
+  el enlace del grupo. Para entrar como organizador se abre ese mismo enlace y se pulsa
+  «Modo Organizador» con el PIN.
 - Ver el bote de ejemplo si la instalación lo tiene sembrado.
 
 ## Cómo se ejecuta

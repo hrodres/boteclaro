@@ -233,7 +233,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
     boteByOrg: db.prepare('SELECT * FROM botes WHERE token_org_hash = ? AND borrado_en IS NULL'),
     boteById: db.prepare('SELECT * FROM botes WHERE id = ? AND borrado_en IS NULL'),
     participantes: db.prepare(
-      'SELECT * FROM participantes WHERE bote_id = ? AND eliminado_en IS NULL ORDER BY creado_en, id'
+      'SELECT * FROM participantes WHERE bote_id = ? AND eliminado_en IS NULL ORDER BY creado_en, rowid'
     ),
     participante: db.prepare(
       'SELECT * FROM participantes WHERE id = ? AND bote_id = ? AND eliminado_en IS NULL'

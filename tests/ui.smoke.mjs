@@ -292,15 +292,13 @@ try {
     await p2.fill('#f-pin', '432156');
     await p2.fill('#f-pin2', '432156');
     await p2.getByRole('button', { name: 'Crear bote' }).click();
-    await p2.waitForSelector('text=Guarda estos dos enlaces');
+    await p2.waitForSelector('text=Guarda este enlace');
     const txt = await p2.locator('main').innerText();
     assert.match(txt, /Enlace para el grupo/);
-    assert.match(txt, /Enlace de organizador/);
-    // los dos enlaces se pueden abrir directamente desde la pantalla de creado
+    // solo hay un enlace (el del grupo); no se muestra el de organizador
+    assert.ok(!/Enlace de organizador/.test(txt));
     assert.equal(await p2.getByRole('link', { name: 'Abrir Enlace para el grupo' }).count(), 1);
-    assert.equal(await p2.getByRole('link', { name: 'Abrir Enlace de organizador (secreto)' }).count(), 1);
-    const hrefOrg = await p2.getByRole('link', { name: 'Abrir Enlace de organizador (secreto)' }).getAttribute('href');
-    assert.match(hrefOrg, /\?o=/);
+    assert.equal(await p2.getByRole('link', { name: /organizador/i }).count(), 0);
     await p2.getByRole('button', { name: 'Ir al bote' }).click();
     await p2.waitForSelector('h1:has-text("Cena de fin de año")');
     const txtPub = await p2.locator('main').innerText();
@@ -668,7 +666,7 @@ try {
       await pC.fill('#f-pin', '123456');
       await pC.fill('#f-pin2', '123456');
       await pC.getByRole('button', { name: 'Crear bote' }).click();
-      await pC.waitForSelector('text=Guarda estos dos enlaces');
+      await pC.waitForSelector('text=Guarda este enlace');
       const hrefGrupo = await pC.getByRole('link', { name: 'Abrir Enlace para el grupo' }).getAttribute('href');
       const tok = new URL(hrefGrupo).searchParams.get('b');
       const pub = await (await fetch(`${base}/api/bote/${tok}`)).json();

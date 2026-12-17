@@ -12,7 +12,6 @@ const S = {
   networkError: false,
   filtro: 'todos',
   busqueda: '',
-  agrupar: false,
   modalAbierto: false,
   ultimaSync: 0,
   firmaPub: '',
@@ -474,7 +473,6 @@ function abrirPublico(token, { push = false } = {}) {
   S.cargando = true;
   S.filtro = 'todos';
   S.busqueda = '';
-  S.agrupar = false;
   if (push) history.replaceState({}, '', '/?b=' + encodeURIComponent(token));
   render();
   cargarPublico().then(() => {
@@ -524,8 +522,7 @@ function renderHome(app) {
     cabecera(),
     el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-6' },
       el('section', { class: 'rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200/70' },
-        el('p', { class: 'text-xs font-semibold uppercase tracking-wider text-emerald-700' }, 'Botes compartidos sin líos'),
-        el('h1', { class: 'mt-2 text-3xl font-extrabold leading-tight tracking-tight' }, 'Saber quién ha pagado,', el('br'), 'sin copiar y pegar listas.'),
+        el('h1', { class: 'text-3xl font-extrabold leading-tight tracking-tight' }, 'Saber quién ha pagado,', el('br'), 'sin copiar y pegar listas.'),
         el('p', { class: 'mt-3 text-[15px] leading-relaxed text-stone-600' }, 'Para regalos del cole, cenas de amigos o cualquier bote del grupo de WhatsApp. Tú creas el bote; cada persona marca su pago y tú confirmas lo que ves en el banco.'),
         el('div', { class: 'mt-5 flex flex-col gap-2' },
           el('button', { type: 'button', class: BTN_PRIMARY + ' w-full text-base', onclick: () => { S.create = nuevoCrear(); irA('create'); } }, icon('plus', 'h-5 w-5'), 'Crear un bote'),
@@ -535,7 +532,7 @@ function renderHome(app) {
       ),
       el('section', { class: 'grid grid-cols-1 gap-2 text-sm text-stone-600' },
         rasgo('Sin registro', 'Los participantes entran con un enlace. No hay cuentas ni contraseñas.'),
-        rasgo('Doble validación', 'Cada persona avisa de su pago; solo el organizador lo da por bueno.'),
+        rasgo('Cada uno avisa, tú confirmas', 'Cada persona avisa de su pago; solo el organizador lo da por bueno.'),
         rasgo('Pensado para el móvil', 'Se entiende en cinco segundos y se usa desde WhatsApp.'),
       ),
       el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'BoteClaro no mueve dinero: solo registra y verifica pagos hechos por fuera.'),
@@ -702,17 +699,15 @@ function renderCreated(app) {
   const c = S.creado;
   if (!c) { irInicio(); return; }
   const linkGrupo = location.origin + '/?b=' + c.token_grupo;
-  const linkOrg = location.origin + '/?o=' + c.token_organizador;
   app.append(
     cabecera(),
     el('main', { id: 'contenido', class: 'mx-auto max-w-md space-y-4 px-4 pb-16 pt-6' },
       el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
         el('div', { class: 'mb-1 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800' }, icon('check', 'h-3.5 w-3.5'), 'Bote creado'),
-        el('h1', { class: 'text-xl font-bold tracking-tight' }, 'Guarda estos dos enlaces'),
-        el('p', { class: 'mt-1 text-sm text-stone-600' }, 'No hay cuentas ni correo: guarda los enlaces. Para entrar como organizador basta el enlace del grupo y tu PIN.'),
+        el('h1', { class: 'text-xl font-bold tracking-tight' }, 'Guarda este enlace'),
+        el('p', { class: 'mt-1 text-sm text-stone-600' }, 'No hay cuentas ni correo: guarda el enlace. Para entrar como organizador, ábrelo, pulsa «Modo Organizador» y escribe tu PIN.'),
         el('div', { class: 'mt-4 space-y-3' },
           bloqueEnlace('Enlace para el grupo', 'Compártelo en WhatsApp. Con él se ve la lista y se avisa de un pago.', linkGrupo, true),
-          bloqueEnlace('Enlace de organizador (secreto)', 'Guárdalo en un lugar seguro. Pide el PIN y da acceso total al centro de control.', linkOrg, false),
           el('button', {
             type: 'button', class: BTN_PRIMARY + ' w-full',
             onclick: () => {
@@ -723,7 +718,6 @@ function renderCreated(app) {
           el('button', { type: 'button', class: BTN_SECONDARY + ' w-full', onclick: () => abrirPublico(c.token_grupo, { push: true }) }, 'Ir al bote'),
         ),
       ),
-      el('p', { class: 'px-2 text-center text-xs text-stone-500' }, 'El enlace del grupo también sirve para entrar como organizador («Modo Organizador» + PIN). El de organizador es solo un atajo directo.'),
     ),
   );
 }
@@ -826,7 +820,6 @@ function renderPublic(app) {
     oninput: (e) => {
       S.busqueda = e.target.value;
       cont.replaceChildren(construirListaPublica());
-      if (S.agrupar) { /* nada extra */ }
     },
   });
 
@@ -837,10 +830,6 @@ function renderPublic(app) {
         class: 'min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 transition ' + (S.filtro === key ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-700 ring-stone-300 hover:bg-stone-50'),
         onclick: () => { S.filtro = key; render(); },
       }, label)),
-    el('button', {
-      type: 'button', 'aria-pressed': S.agrupar ? 'true' : 'false', class: BTN_GHOST + ' ml-auto text-xs',
-      onclick: () => { S.agrupar = !S.agrupar; render(); },
-    }, S.agrupar ? 'Ver lista plana' : 'Agrupar por estado'),
   );
 
   app.append(
@@ -911,19 +900,7 @@ function construirListaPublica() {
   if (!rows.length) {
     return vacio(S.busqueda ? `Nadie coincide con «${S.busqueda}».` : S.filtro === 'pendientes' ? 'No queda nadie pendiente. ¡Bien!' : S.filtro === 'pagados' ? 'Todavía nadie ha avisado de un pago.' : S.filtro === 'no_pagan' ? 'Nadie está marcado como «No paga».' : 'Aún no hay participantes.');
   }
-  if (!S.agrupar) {
-    return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaPublica(x)));
-  }
-  const out = [];
-  for (const estado of ['pendiente', 'en_revision', 'verificado', 'no_paga']) {
-    const grupo = rows.filter((x) => x.estado === estado);
-    if (!grupo.length) continue;
-    out.push(el('div', { class: 'mb-3' },
-      el('h3', { class: 'mb-1.5 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wide text-stone-500' }, `${ESTADOS[estado].label} · ${grupo.length}`),
-      el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaPublica(x))),
-    ));
-  }
-  return el('div', null, out);
+  return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaPublica(x)));
 }
 
 function filaPublica(x) {
@@ -1221,6 +1198,8 @@ function entrarAlPanel() {
   sessionStorage.setItem('bc_org', '1');
   S.orgToken = null;
   S.orgExpirada = false;
+  S.busqueda = '';
+  S.filtro = 'todos';
   cerrarModal(true);
   history.replaceState({}, '', '/');
   S.view = 'org'; S.cargando = true; render();
@@ -1349,6 +1328,15 @@ function renderOrg(app) {
 
   const cont = el('div', null, construirListaOrg());
 
+  const buscadorOrg = el('input', {
+    class: INPUT + ' pl-10 mb-2', id: 'buscar-org', type: 'search', placeholder: 'Buscar por nombre', value: S.busqueda,
+    'aria-label': 'Buscar participante por nombre', autocomplete: 'off',
+    oninput: (e) => {
+      S.busqueda = e.target.value;
+      cont.replaceChildren(construirListaOrg());
+    },
+  });
+
   const filtrosOrg = el('div', { class: 'mb-2 flex flex-wrap items-center gap-2', role: 'group', 'aria-label': 'Filtrar participantes' },
     ...[['todos', 'Todos'], ['pendientes', 'Pendientes'], ['pagados', 'Pagados'], ['no_pagan', 'No pagan']].map(([key, label]) =>
       el('button', {
@@ -1356,10 +1344,6 @@ function renderOrg(app) {
         class: 'min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 transition ' + (S.filtro === key ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-700 ring-stone-300 hover:bg-stone-50'),
         onclick: () => { S.filtro = key; render(); },
       }, label)),
-    el('button', {
-      type: 'button', 'aria-pressed': S.agrupar ? 'true' : 'false', class: BTN_GHOST + ' ml-auto text-xs',
-      onclick: () => { S.agrupar = !S.agrupar; render(); },
-    }, S.agrupar ? 'Ver lista plana' : 'Agrupar por estado'),
   );
 
   const seccionLista = el('section', null,
@@ -1367,6 +1351,7 @@ function renderOrg(app) {
       el('h2', { class: 'text-base font-bold tracking-tight' }, 'Participantes'),
       el('span', { class: 'text-xs text-stone-500' }, `${cuentaUnidad(u, c.total)}${c.no_pagan ? ` · ${u.noPaga(c.no_pagan)}` : ''}`),
     ),
+    buscadorOrg,
     filtrosOrg,
     cont,
   );
@@ -1426,19 +1411,7 @@ function construirListaOrg() {
   else if (S.filtro === 'pagados') rows = rows.filter((x) => x.estado === 'en_revision' || x.estado === 'verificado');
   else if (S.filtro === 'no_pagan') rows = rows.filter((x) => x.estado === 'no_paga');
   if (!rows.length) return vacio('No hay participantes que coincidan.');
-  if (!S.agrupar) {
-    return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaOrg(x)));
-  }
-  const out = [];
-  for (const estado of ['pendiente', 'en_revision', 'verificado', 'no_paga']) {
-    const grupo = rows.filter((x) => x.estado === estado);
-    if (!grupo.length) continue;
-    out.push(el('div', { class: 'mb-3' },
-      el('h3', { class: 'mb-1.5 flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wide text-stone-500' }, `${ESTADOS[estado].label} · ${grupo.length}`),
-      el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, grupo.map((x) => filaOrg(x))),
-    ));
-  }
-  return el('div', null, out);
+  return el('ul', { class: 'divide-y divide-stone-200/70 overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200/70' }, rows.map((x) => filaOrg(x)));
 }
 
 function filaOrg(x) {
@@ -1764,7 +1737,7 @@ function abrirPrivacidad() {
         el('p', null, el('strong', null, 'Dónde está. '), 'En el servidor de esta instalación. El responsable del tratamiento es quien organiza el bote.'),
         el('p', null, el('strong', null, 'Cuánto dura. '), 'Hasta que el organizador borra el bote: entonces se eliminan participantes, avisos e historial.'),
         el('p', null, el('strong', null, 'Pagos. '), 'BoteClaro no procesa dinero ni se conecta con tu banco. El Bizum o la transferencia se hacen por fuera, en tu app.'),
-        el('p', { class: 'rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600' }, 'Instalación local sin cifrado (HTTP en red local). No la uses con datos reales fuera de tu casa.'),
+        el('p', { class: 'rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600' }, 'Si esta instalación no va por HTTPS, no la uses con datos reales fuera de tu red.'),
       ),
       el('button', { type: 'button', class: BTN_PRIMARY + ' mt-4 w-full', onclick: () => cerrarModal() }, 'Entendido'),
     );
@@ -1911,6 +1884,8 @@ async function adminEntrarOrganizador(b) {
     if (!o.ok) { toast('No se pudo abrir el centro de control.', 'error'); return; }
     S.adminBoteId = b.id;
     S.org = o.json;
+    S.busqueda = '';
+    S.filtro = 'todos';
     if (o.json.bote?.token_grupo) S.tokenGrupo = o.json.bote.token_grupo;
     S.offset = Date.parse(o.json.ahora) - Date.now();
     S.ultimaSync = Date.now();
