@@ -845,57 +845,55 @@ function renderPublic(app) {
       el('p', { class: 'font-semibold leading-snug text-stone-900' }, titulo),
       ...hijos,
     ));
-  const btnCopiar = (aria, valor, toast) => el('button', {
+  const caja = (...kids) => el('div', { class: 'mt-2 flex items-center gap-2.5 rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200' }, ...kids);
+  const iconoMet = (ico, cls = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-stone-600 ring-1 ring-stone-200') => el('span', { class: cls }, icon(ico, 'h-4 w-4'));
+  const btnCopiarPrimario = (aria, valor, toast) => el('button', {
     type: 'button',
-    class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50',
+    class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700',
     'aria-label': aria, onclick: () => copiar(valor, toast),
   }, icon('copy', 'h-4 w-4'), 'Copiar');
-  const filaMetodo = (ico, etiqueta, valor, ...extra) => el('li', { class: 'flex items-center gap-2.5 py-2' },
-    el('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700' }, icon(ico, 'h-4 w-4')),
-    el('div', { class: 'min-w-0 flex-1' },
-      etiqueta ? el('p', { class: 'text-xs font-medium text-stone-500' }, etiqueta) : null,
-      valor,
-    ),
-    ...extra,
-  );
+  const etiquetaMet = (texto) => el('p', { class: 'text-[11px] font-semibold uppercase tracking-wide text-stone-500' }, texto);
   const pasosPago = [];
   const metodos = metodosBote(p);
   if (metodos.length) {
     const opciones = [];
     if (metodos.includes('bizum') && p.bizum) {
-      opciones.push(filaMetodo('phone', 'Bizum',
-        el('p', { class: 'text-lg font-bold tabular-nums leading-tight text-stone-900' }, p.bizum),
-        btnCopiar('Copiar número de Bizum ' + p.bizum, p.bizum, 'Número copiado')));
+      opciones.push(caja(iconoMet('phone'),
+        el('div', { class: 'min-w-0 flex-1' },
+          etiquetaMet('Bizum'),
+          el('p', { class: 'text-lg font-bold tabular-nums leading-tight text-stone-900' }, p.bizum)),
+        btnCopiarPrimario('Copiar número de Bizum ' + p.bizum, p.bizum, 'Número copiado')));
     }
     if (metodos.includes('transferencia') && p.iban) {
-      opciones.push(filaMetodo('banco', 'Transferencia',
-        el('p', { class: 'break-all text-sm font-bold leading-snug text-stone-900' }, p.iban),
-        btnCopiar('Copiar IBAN ' + p.iban, p.iban, 'IBAN copiado')));
+      opciones.push(caja(iconoMet('banco'),
+        el('div', { class: 'min-w-0 flex-1' },
+          etiquetaMet('Transferencia'),
+          el('p', { class: 'break-all text-sm font-bold leading-snug text-stone-900' }, p.iban)),
+        btnCopiarPrimario('Copiar IBAN ' + p.iban, p.iban, 'IBAN copiado')));
     }
     if (metodos.includes('efectivo')) {
-      opciones.push(filaMetodo('efectivo', 'Efectivo',
-        el('p', { class: 'text-sm leading-relaxed text-stone-700' }, p.organizador ? `En mano a ${p.organizador}.` : 'En mano al organizador.')));
+      opciones.push(caja(iconoMet('efectivo'),
+        el('p', { class: 'min-w-0 flex-1 text-sm leading-relaxed text-stone-700' },
+          p.organizador ? `En efectivo, en mano a ${p.organizador}.` : 'En efectivo, en mano al organizador.')));
     }
     if (metodos.includes('enlace') && p.enlace_pago) {
-      opciones.push(el('li', { class: 'py-2' },
-        el('div', { class: 'grid grid-cols-2 gap-2' },
-          el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' w-full text-sm', 'aria-label': 'Abrir enlace de pago' }, icon('link', 'h-4 w-4'), 'Abrir enlace'),
-          el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
-        )));
+      opciones.push(el('div', { class: 'mt-2 grid grid-cols-2 gap-2' },
+        el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' w-full text-sm', 'aria-label': 'Abrir enlace de pago' }, icon('link', 'h-4 w-4'), 'Abrir enlace'),
+        el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
+      ));
     }
     pasosPago.push(paso('Cuánto',
       el('p', { class: 'mt-1 flex flex-wrap items-baseline gap-x-1.5' },
         el('span', { class: 'text-3xl font-extrabold tabular-nums tracking-tight text-emerald-700' }, money(p.cuota_centavos)),
         el('span', { class: 'text-sm font-medium text-stone-600' }, u.por))));
     pasosPago.push(paso('Cómo',
-      el('ul', { class: 'mt-1 divide-y divide-stone-100' }, opciones)));
+      el('div', { class: 'space-y-2' }, opciones)));
     if (metodos.includes('bizum') || metodos.includes('transferencia')) {
       pasosPago.push(paso('Qué',
         el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Pon de concepto:'),
-        el('div', { class: 'flex items-center gap-2' },
-          el('span', { class: 'min-w-0 flex-1 break-words text-base font-bold leading-snug text-stone-900' }, conceptoPago),
-          btnCopiar('Copiar concepto ' + conceptoPago, conceptoPago, 'Concepto copiado')),
-        el('p', { class: 'mt-0.5 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.')));
+        caja(el('span', { class: 'min-w-0 flex-1 truncate text-base font-bold text-stone-900' }, conceptoPago),
+          el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar')),
+        el('p', { class: 'mt-1 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.')));
     }
   }
   pasosPago.push(paso('Aviso',
