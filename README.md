@@ -40,8 +40,9 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   editarlo).
 - «Faltan X de Y personas»: “En revisión” cuenta como participado y las filas
   «No paga» no cuentan en Y.
-- Tarjeta «Cómo pagar» como pasos numerados: 1) Cuánto: el importe grande
-  («15,00 €» en verde) seguido de «por persona» (o familia/pareja/grupo);
+- Tarjeta «Cómo pagar» como pasos numerados: 1) Cuánto: el importe en su caja
+  gris con icono, etiqueta «Importe», cifra grande en verde («15,00 €») y
+  «por persona» (o familia/pareja/grupo) al lado;
   2) Cómo: los métodos que acepte el bote, cada uno en su caja gris con icono
   en círculo — Bizum (etiqueta, teléfono y botón Copiar), transferencia con
   IBAN (etiqueta, IBAN y botón Copiar), efectivo («En efectivo, en mano al

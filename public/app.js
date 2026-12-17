@@ -883,9 +883,12 @@ function renderPublic(app) {
       ));
     }
     pasosPago.push(paso('Cuánto',
-      el('p', { class: 'mt-1 flex flex-wrap items-baseline gap-x-1.5' },
-        el('span', { class: 'text-3xl font-extrabold tabular-nums tracking-tight text-emerald-700' }, money(p.cuota_centavos)),
-        el('span', { class: 'text-sm font-medium text-stone-600' }, u.por))));
+      caja(iconoMet('wallet'),
+        el('div', { class: 'min-w-0 flex-1' },
+          etiquetaMet('Importe'),
+          el('p', { class: 'flex flex-wrap items-baseline gap-x-1.5' },
+            el('span', { class: 'text-2xl font-extrabold tabular-nums leading-tight tracking-tight text-emerald-700' }, money(p.cuota_centavos)),
+            el('span', { class: 'text-sm font-medium text-stone-600' }, u.por))))));
     pasosPago.push(paso('Cómo',
       el('div', { class: 'space-y-2' }, opciones)));
     if (metodos.includes('bizum') || metodos.includes('transferencia')) {
