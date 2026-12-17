@@ -34,6 +34,8 @@ const boteInput = (extra = {}) => ({
   plazo: new Date(Date.now() + 3 * 86400000).toISOString(),
   bizum: '600 123 456',
   enlace_pago: 'https://example.com/pagar',
+  iban: 'ES00 0000 0000 0000 0000 0000',
+  metodos: ['bizum', 'efectivo', 'transferencia', 'enlace'],
   pin: '123456',
   participantes: ['Ana', 'Luis', 'Marta'],
   ...extra,
@@ -671,5 +673,70 @@ test('límite por IP: sin lista de exenciones no exime a 127.0.0.1', async () =>
   try {
     assert.equal((await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) })).status, 201);
     assert.equal((await call('/api/botes', { method: 'POST', body: boteInput({ participantes: [] }) })).status, 429);
+  } finally { await close(); }
+});
+
+test('métodos de pago: el organizador elige cómo cobrar y el aviso solo acepta esos', async () => {
+  const { call, close } = await start();
+  try {
+    // sin métodos no se crea
+    const sin = await call('/api/botes', { method: 'POST', body: boteInput({ metodos: [] }) });
+    assert.equal(sin.status, 400);
+    // bizum sin teléfono no vale
+    const sinBizum = await call('/api/botes', { method: 'POST', body: boteInput({ metodos: ['bizum'], bizum: '' }) });
+    assert.equal(sinBizum.status, 400);
+    // transferencia sin IBAN no vale
+    const sinIban = await call('/api/botes', { method: 'POST', body: boteInput({ metodos: ['transferencia'], iban: '' }) });
+    assert.equal(sinIban.status, 400);
+    // enlace sin URL no vale
+    const sinEnlace = await call('/api/botes', { method: 'POST', body: boteInput({ metodos: ['enlace'], enlace_pago: '' }) });
+    assert.equal(sinEnlace.status, 400);
+
+    // bote solo efectivo y transferencia con IBAN
+    const r = await call('/api/botes', {
+      method: 'POST',
+      body: boteInput({ metodos: ['efectivo', 'transferencia'], iban: 'es00 0000 0000 0000 0000 0000', bizum: '', enlace_pago: '' }),
+    });
+    assert.equal(r.status, 201);
+    const grupo = r.json.token_grupo;
+    const pub = await call(`/api/bote/${grupo}`);
+    assert.equal(pub.json.metodos, 'efectivo,transferencia');
+    assert.equal(pub.json.iban, 'ES00' + '0'.repeat(20));
+    const pid = pub.json.participantes[0].id;
+
+    // bizum no aceptado aunque antes valiera
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } })).status, 400);
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'enlace' } })).status, 400);
+    // efectivo sí
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'efectivo' } })).status, 200);
+
+    // editar bote: no se puede quitar todo ni dejar transferencia sin IBAN
+    const login = await call('/api/org/sesion', { method: 'POST', body: { token: r.json.token_organizador, pin: '123456' } });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call('/api/org/bote', { method: 'PATCH', cookie, body: { metodos: [] } })).status, 400);
+    assert.equal((await call('/api/org/bote', { method: 'PATCH', cookie, body: { metodos: ['transferencia'], iban: '' } })).status, 400);
+    const ok = await call('/api/org/bote', { method: 'PATCH', cookie, body: { metodos: ['efectivo'] } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.bote.metodos, 'efectivo');
+  } finally { await close(); }
+});
+
+test('rechazar un aviso marca «aviso rechazado» y no «editado por el organizador»', async () => {
+  const { call, close } = await start();
+  try {
+    const { grupo, cookie } = await createWithOrg(call);
+    const pub = await call(`/api/bote/${grupo}`);
+    const pid = pub.json.participantes[0].id;
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } })).status, 200);
+    const rej = await call(`/api/org/participantes/${pid}/rechazar`, { method: 'POST', cookie });
+    assert.equal(rej.status, 200);
+    let p = (await call(`/api/bote/${grupo}`)).json.participantes.find((x) => x.id === pid);
+    assert.equal(p.estado, 'pendiente');
+    assert.equal(p.aviso_rechazado, true);
+    assert.equal(p.editado_por_organizador, false);
+    // al volver a avisar se limpia
+    assert.equal((await call(`/api/bote/${grupo}/avisos`, { method: 'POST', body: { participante_id: pid, metodo: 'bizum' } })).status, 200);
+    p = (await call(`/api/bote/${grupo}`)).json.participantes.find((x) => x.id === pid);
+    assert.equal(p.aviso_rechazado, false);
   } finally { await close(); }
 });

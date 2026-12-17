@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS botes (
   plazo TEXT NOT NULL,                 -- ISO UTC
   bizum TEXT NOT NULL DEFAULT '',
   enlace_pago TEXT NOT NULL DEFAULT '',
+  iban TEXT NOT NULL DEFAULT '',          -- cuenta si se acepta transferencia
+  metodos TEXT NOT NULL DEFAULT '',       -- formas de pago aceptadas: bizum,efectivo,transferencia,enlace
   organizador TEXT NOT NULL DEFAULT '',  -- quién organiza, visible en la ficha
   concepto TEXT NOT NULL DEFAULT '',     -- concepto de pago; vacío = usar el título
   unidad TEXT NOT NULL DEFAULT 'persona', -- persona | familia | pareja | grupo (etiqueta de cada fila)
@@ -29,7 +31,7 @@ CREATE TABLE IF NOT EXISTS participantes (
   bote_id TEXT NOT NULL REFERENCES botes(id) ON DELETE CASCADE,
   nombre TEXT NOT NULL,
   estado TEXT NOT NULL CHECK (estado IN ('pendiente','en_revision','verificado','no_paga')),
-  metodo TEXT CHECK (metodo IS NULL OR metodo IN ('bizum','efectivo','transferencia','otro')),
+  metodo TEXT CHECK (metodo IS NULL OR metodo IN ('bizum','efectivo','transferencia','enlace','otro')),
   nota TEXT,                           -- privacidad por defecto
   nota_publica INTEGER NOT NULL DEFAULT 0,
   aviso_en TEXT,                       -- fecha/hora del pago declarado (ISO UTC)
@@ -38,6 +40,7 @@ CREATE TABLE IF NOT EXISTS participantes (
   aviso_fuera_plazo INTEGER NOT NULL DEFAULT 0,
   editado_por_organizador INTEGER NOT NULL DEFAULT 0,
   apuntado INTEGER NOT NULL DEFAULT 0,  -- se apuntó él mismo desde el enlace
+  aviso_rechazado INTEGER NOT NULL DEFAULT 0,  -- el organizador rechazó su último aviso
   creado_en TEXT NOT NULL,
   eliminado_en TEXT
 );

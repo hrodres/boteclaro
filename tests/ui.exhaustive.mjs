@@ -51,7 +51,9 @@ async function apiCreate(extra = {}) {
       descripcion: '',
       cuota_centavos: 1000,
       plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
+      metodos: ['bizum', 'efectivo', 'transferencia'],
       bizum: '600 000 000',
+      iban: 'ES00 0000 0000 0000 0000 0000',
       enlace_pago: '',
       pin: '123456',
       participantes: ['Ana', 'Luis'],
@@ -139,14 +141,36 @@ try {
       const fin = new Date(Date.now() + 2 * 86400000);
       const valOk = `${fin.getFullYear()}-${pad(fin.getMonth() + 1)}-${pad(fin.getDate())}T${pad(fin.getHours())}:${pad(fin.getMinutes())}`;
       await page.fill('#f-plazo', valOk);
+      // sin forma de pago
+      await page.getByRole('button', { name: 'Siguiente' }).click();
+      await page.waitForSelector('[role=alert]:has-text("Elige al menos una forma de pago.")');
+      // bizum sin teléfono y luego inválido
+      await page.locator('label:has(#m-bizum)').click();
+      await page.waitForSelector('#f-bizum');
+      await page.getByRole('button', { name: 'Siguiente' }).click();
+      await page.waitForSelector('[role=alert]:has-text("Pon el teléfono para Bizum o desmarca Bizum.")');
       await page.fill('#f-bizum', 'abc123');
       await page.getByRole('button', { name: 'Siguiente' }).click();
       await page.waitForSelector('[role=alert]:has-text("El teléfono de Bizum solo puede tener números")');
       await page.fill('#f-bizum', '600 123 456');
+      // transferencia sin IBAN y con IBAN inválido
+      await page.locator('label:has(#m-transferencia)').click();
+      await page.waitForSelector('#f-iban');
+      await page.getByRole('button', { name: 'Siguiente' }).click();
+      await page.waitForSelector('[role=alert]:has-text("Pon el IBAN o desmarca Transferencia.")');
+      await page.fill('#f-iban', 'ES12');
+      await page.getByRole('button', { name: 'Siguiente' }).click();
+      await page.waitForSelector('[role=alert]:has-text("El IBAN no parece válido.")');
+      await page.locator('label:has(#m-transferencia)').click();
+      // enlace sin URL y con URL inválida
+      await page.locator('label:has(#m-enlace)').click();
+      await page.waitForSelector('#f-enlace');
+      await page.getByRole('button', { name: 'Siguiente' }).click();
+      await page.waitForSelector('[role=alert]:has-text("Pon el enlace de pago o desmarca Enlace.")');
       await page.fill('#f-enlace', 'ftp://malo');
       await page.getByRole('button', { name: 'Siguiente' }).click();
       await page.waitForSelector('[role=alert]:has-text("El enlace de pago debe empezar por https://")');
-      await page.fill('#f-enlace', '');
+      await page.locator('label:has(#m-enlace)').click();
       await page.getByRole('button', { name: 'Siguiente' }).click();
       // paso 3: PIN inválido y no coinciden
       await page.getByRole('button', { name: 'Crear bote' }).click();
@@ -171,6 +195,7 @@ try {
       await page.fill('#f-titulo', 'Bote sin red');
       await page.fill('#f-cuota', '10');
       await page.getByRole('button', { name: 'Siguiente' }).click();
+      await page.locator('label:has(#m-efectivo)').click();
       await page.getByRole('button', { name: 'Siguiente' }).click();
       await page.fill('#f-participantes', 'Ana');
       await page.fill('#f-pin', '432156');

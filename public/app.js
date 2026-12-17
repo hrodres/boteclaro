@@ -63,7 +63,16 @@ const ESTADOS = {
   no_paga: { label: 'No paga', chip: 'bg-stone-100 text-stone-500 ring-stone-200', dot: 'bg-stone-300', fila: 'border-l-stone-300 bg-stone-50/70' },
 };
 
-const METODOS = { bizum: 'Bizum', efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
+const METODOS = { bizum: 'Bizum', efectivo: 'Efectivo', transferencia: 'Transferencia', enlace: 'Enlace de pago', otro: 'Otro' };
+const METODOS_BOTE = ['bizum', 'efectivo', 'transferencia', 'enlace'];
+const metodosBote = (b) => {
+  const m = String(b?.metodos || '').split(',').filter((x) => METODOS_BOTE.includes(x));
+  if (m.length) return m;
+  const d = [];
+  if (b?.bizum) d.push('bizum');
+  if (b?.enlace_pago) d.push('enlace');
+  return d;
+};
 
 // La cuota puede ser por persona, por familia, por pareja o por grupo. Solo cambia el texto
 // que rodea a cada fila; el cálculo (una fila = un pago) es siempre el mismo.
@@ -561,7 +570,7 @@ function nuevoCrear() {
   base.setHours(20, 0, 0, 0);
   return {
     step: 1, error: null,
-    datos: { titulo: '', descripcion: '', organizador: '', cuota: '15', unidad: 'persona', plazo: toLocalInput(base.toISOString()), bizum: '', concepto: '', enlace_pago: '', participantes: '', pin: '', pin2: '' },
+    datos: { titulo: '', descripcion: '', organizador: '', cuota: '15', unidad: 'persona', plazo: toLocalInput(base.toISOString()), bizum: '', iban: '', concepto: '', enlace_pago: '', metodos: [], participantes: '', pin: '', pin2: '' },
   };
 }
 
@@ -575,8 +584,13 @@ function renderCreate(app) {
   if (c.step === 1) {
     contenido.append(
       campo('Título', el('input', { class: INPUT, id: 'f-titulo', maxlength: 80, placeholder: 'Regalo Profe Laura - 3ºB', value: d.titulo, autocomplete: 'off' }), 'Lo que verá todo el mundo.'),
-      campo('Descripción breve (opcional)', el('textarea', { class: INPUT + ' min-h-[88px]', id: 'f-desc', maxlength: 500, placeholder: 'Para qué es el bote, detalles útiles…', value: d.descripcion })),
-      campo('Organiza (opcional)', el('input', { class: INPUT, id: 'f-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: d.organizador, autocomplete: 'off' }), 'Nombre de quien lleva el bote. Se muestra en la ficha pública.'),
+      el('details', { class: 'group rounded-2xl border border-stone-200 p-3' },
+        el('summary', { class: 'flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-700 [&::-webkit-details-marker]:hidden' }, 'Más opciones (descripción y quién organiza)', el('span', { class: 'text-stone-400 transition-transform group-open:rotate-180' }, icon('down', 'h-4 w-4'))),
+        el('div', { class: 'mt-2 space-y-4' },
+          campo('Descripción breve (opcional)', el('textarea', { class: INPUT + ' min-h-[88px]', id: 'f-desc', maxlength: 500, placeholder: 'Para qué es el bote, detalles útiles…', value: d.descripcion })),
+          campo('Organiza (opcional)', el('input', { class: INPUT, id: 'f-organizador', maxlength: 60, placeholder: 'Carmen (delegada)', value: d.organizador, autocomplete: 'off' }), 'Nombre de quien lleva el bote. Se muestra en la ficha pública.'),
+        ),
+      ),
       campo('¿La cuota es por…?', el('div', { class: 'grid grid-cols-2 gap-2', role: 'radiogroup', 'aria-label': 'La cuota es por' },
         ...Object.entries(UNIDADES).map(([val, u]) =>
           el('label', { class: 'block cursor-pointer' },
@@ -587,11 +601,37 @@ function renderCreate(app) {
       campo(`Cuota ${unidadDe(d).por} (€)`, el('input', { class: INPUT, id: 'f-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: d.cuota }), `${unidadDe(d).cada} sabrá exactamente cuánto le toca.`),
     );
   } else if (c.step === 2) {
+    const marcarMetodo = () => {
+      // el checkbox ya ha cambiado en el DOM: leerPaso deriva d.metodos de lo marcado
+      leerPaso(c);
+      c.error = null;
+      render();
+    };
+    const checkMetodo = (val, label, extra) => el('label', { class: 'flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 p-3' },
+      el('input', { type: 'checkbox', id: 'm-' + val, class: 'mt-0.5 h-5 w-5 accent-emerald-600', checked: d.metodos.includes(val), onchange: () => marcarMetodo() }),
+      el('span', { class: 'min-w-0 flex-1' },
+        el('span', { class: 'text-sm font-semibold text-stone-800' }, label),
+        extra ? el('span', { class: 'mt-0.5 block text-xs leading-relaxed text-stone-500' }, extra) : null,
+      ),
+    );
     contenido.append(
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'f-plazo', type: 'datetime-local', value: d.plazo }), 'Se muestra en la hora local de cada móvil.'),
-      campo('Teléfono para Bizum (opcional)', el('input', { class: INPUT, id: 'f-bizum', inputmode: 'tel', maxlength: 30, placeholder: '600 123 456', value: d.bizum })),
-      campo('Concepto del pago (opcional)', el('input', { class: INPUT, id: 'f-concepto', maxlength: 80, placeholder: 'Cumple de Marta', value: d.concepto }), 'Lo que se pide poner en el concepto del Bizum. Si lo dejas vacío, se usa el título.'),
-      campo('Enlace de pago alternativo (opcional)', el('input', { class: INPUT, id: 'f-enlace', type: 'url', inputmode: 'url', maxlength: 500, placeholder: 'https://…', value: d.enlace_pago }), 'Si lo pones, el QR abrirá este enlace.'),
+      el('fieldset', { class: 'space-y-2' },
+        el('legend', { class: 'mb-1 text-sm font-medium text-stone-700' }, '¿Cómo quieres cobrar? (elige al menos una)'),
+        checkMetodo('bizum', 'Bizum', 'Te pagarán por Bizum.'),
+        checkMetodo('efectivo', 'Efectivo', 'Te pagarán en mano.'),
+        checkMetodo('transferencia', 'Transferencia', 'Te pagarán por transferencia bancaria.'),
+        checkMetodo('enlace', 'Enlace de pago', 'Un enlace (o QR) para pagar.'),
+        d.metodos.includes('bizum') ? campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'f-bizum', inputmode: 'tel', maxlength: 30, placeholder: '600 123 456', value: d.bizum })) : null,
+        d.metodos.includes('transferencia') ? campo('IBAN de la cuenta', el('input', { class: INPUT, id: 'f-iban', maxlength: 40, placeholder: 'ES00 0000 0000 0000 0000 0000', value: d.iban }), 'Se muestra en la ficha para hacer la transferencia.') : null,
+        d.metodos.includes('enlace') ? campo('Enlace de pago', el('input', { class: INPUT, id: 'f-enlace', type: 'url', inputmode: 'url', maxlength: 500, placeholder: 'https://…', value: d.enlace_pago }), 'Si lo pones, el QR abrirá este enlace.') : null,
+      ),
+      el('details', { class: 'group rounded-2xl border border-stone-200 p-3' },
+        el('summary', { class: 'flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-700 [&::-webkit-details-marker]:hidden' }, 'Más opciones (concepto del pago)', el('span', { class: 'text-stone-400 transition-transform group-open:rotate-180' }, icon('down', 'h-4 w-4'))),
+        el('div', { class: 'mt-2' },
+          campo('Concepto del pago (opcional)', el('input', { class: INPUT, id: 'f-concepto', maxlength: 80, placeholder: 'Cumple de Marta', value: d.concepto }), 'Lo que se pide poner en el concepto del Bizum o transferencia. Si lo dejas vacío, se usa el título.'),
+        ),
+      ),
     );
   } else {
     contenido.append(
@@ -626,7 +666,8 @@ function renderCreate(app) {
       const body = {
         titulo: d.titulo.trim(), descripcion: d.descripcion.trim(), cuota_centavos: cuota,
         unidad: d.unidad,
-        plazo: new Date(d.plazo).toISOString(), bizum: d.bizum.trim(), enlace_pago: d.enlace_pago.trim(),
+        plazo: new Date(d.plazo).toISOString(), bizum: d.bizum.trim(), iban: d.iban.trim(), enlace_pago: d.enlace_pago.trim(),
+        metodos: d.metodos,
         organizador: d.organizador.trim(), concepto: d.concepto.trim(),
         pin: d.pin, participantes: d.participantes.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
       };
@@ -678,13 +719,26 @@ function leerPaso(c, validar = false) {
     if (!Number.isFinite(cuota) || cuota < 1) { c.error = 'La cuota debe ser al menos 1 €.'; return false; }
     if (cuota > 100000) { c.error = 'La cuota es demasiado alta.'; return false; }
   } else if (c.step === 2) {
-    d.plazo = v('f-plazo'); d.bizum = v('f-bizum'); d.concepto = v('f-concepto'); d.enlace_pago = v('f-enlace');
+    d.plazo = v('f-plazo'); d.bizum = v('f-bizum'); d.iban = v('f-iban'); d.concepto = v('f-concepto'); d.enlace_pago = v('f-enlace');
+    const activos = ['bizum', 'efectivo', 'transferencia', 'enlace'].filter((m) => document.getElementById('m-' + m)?.checked);
+    d.metodos = activos;
     if (!validar) return true;
     if (!d.plazo || !Number.isFinite(Date.parse(d.plazo))) { c.error = 'Elige una fecha y hora límite válidas.'; return false; }
     if (Date.parse(d.plazo) <= Date.now()) { c.error = 'El plazo tiene que estar en el futuro.'; return false; }
     if (Date.parse(d.plazo) > Date.now() + 30 * 86400000) { c.error = 'El plazo máximo es de 30 días.'; return false; }
-    if (d.bizum.trim() && !/^[0-9 +.\-]+$/.test(d.bizum.trim())) { c.error = 'El teléfono de Bizum solo puede tener números, espacios o guiones.'; return false; }
-    if (d.enlace_pago.trim() && !/^https?:\/\//i.test(d.enlace_pago.trim())) { c.error = 'El enlace de pago debe empezar por https://'; return false; }
+    if (!d.metodos.length) { c.error = 'Elige al menos una forma de pago.'; return false; }
+    if (d.metodos.includes('bizum')) {
+      if (!d.bizum.trim()) { c.error = 'Pon el teléfono para Bizum o desmarca Bizum.'; return false; }
+      if (!/^[0-9 +.\-]+$/.test(d.bizum.trim())) { c.error = 'El teléfono de Bizum solo puede tener números, espacios o guiones.'; return false; }
+    }
+    if (d.metodos.includes('transferencia')) {
+      if (!d.iban.trim()) { c.error = 'Pon el IBAN o desmarca Transferencia.'; return false; }
+      if (!/^[A-Za-z]{2}\d{2}[A-Za-z0-9]{10,30}$/.test(d.iban.replace(/\s+/g, ''))) { c.error = 'El IBAN no parece válido.'; return false; }
+    }
+    if (d.metodos.includes('enlace')) {
+      if (!d.enlace_pago.trim()) { c.error = 'Pon el enlace de pago o desmarca Enlace.'; return false; }
+      if (!/^https?:\/\//i.test(d.enlace_pago.trim())) { c.error = 'El enlace de pago debe empezar por https://'; return false; }
+    }
   } else {
     d.participantes = v('f-participantes'); d.pin = v('f-pin'); d.pin2 = v('f-pin2');
     if (!validar) return true;
@@ -767,9 +821,10 @@ function renderPublic(app) {
 
   const numPaso = (n) => el('span', { class: 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-bold tabular-nums text-white', 'aria-hidden': 'true' }, String(n));
   const pasosPago = [];
-  if (p.bizum || p.enlace_pago) {
+  const metodos = metodosBote(p);
+  if (metodos.length) {
     const opciones = [];
-    if (p.bizum) {
+    if (metodos.includes('bizum') && p.bizum) {
       opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 ring-1 ring-stone-200' },
         el('div', { class: 'min-w-0 flex-1' },
           el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Bizum'),
@@ -777,7 +832,19 @@ function renderPublic(app) {
         el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar número de Bizum ' + p.bizum, onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
       ));
     }
-    if (p.enlace_pago) {
+    if (metodos.includes('transferencia') && p.iban) {
+      opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 ring-1 ring-stone-200' },
+        el('div', { class: 'min-w-0 flex-1' },
+          el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Transferencia'),
+          el('div', { class: 'break-all text-sm font-bold tracking-tight text-stone-900' }, p.iban)),
+        el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar IBAN ' + p.iban, onclick: () => copiar(p.iban, 'IBAN copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
+      ));
+    }
+    if (metodos.includes('efectivo')) {
+      opciones.push(el('p', { class: 'rounded-2xl bg-stone-50 p-2.5 text-sm leading-relaxed text-stone-700 ring-1 ring-stone-200' },
+        p.organizador ? `En efectivo, en mano a ${p.organizador}.` : 'En efectivo, en mano al organizador.'));
+    }
+    if (metodos.includes('enlace') && p.enlace_pago) {
       opciones.push(el('div', { class: 'grid grid-cols-2 gap-2' },
         el('a', { href: p.enlace_pago, target: '_blank', rel: 'noopener noreferrer', class: BTN_PRIMARY + ' w-full text-sm', 'aria-label': 'Abrir enlace de pago' }, icon('link', 'h-4 w-4'), 'Abrir enlace'),
         el('button', { type: 'button', class: BTN_SECONDARY + ' w-full text-sm', 'aria-label': 'Ver código QR', onclick: abrirQR }, icon('qr', 'h-4 w-4'), 'Ver QR'),
@@ -788,15 +855,17 @@ function renderPublic(app) {
         el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Paga ', el('span', { class: 'font-extrabold text-emerald-700' }, money(p.cuota_centavos)), ' ', u.por),
         el('div', { class: 'mt-2 space-y-2' }, opciones),
       )));
-    pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
-      el('div', { class: 'min-w-0 flex-1' },
-        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Pon de concepto'),
-        el('div', { class: 'mt-1.5 flex items-center gap-2' },
-          el('span', { class: 'min-w-0 flex-1 truncate rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold text-stone-900 ring-1 ring-stone-200' }, conceptoPago),
-          el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
-        ),
-        el('p', { class: 'mt-1 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.'),
-      )));
+    if (metodos.includes('bizum') || metodos.includes('transferencia')) {
+      pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
+        el('div', { class: 'min-w-0 flex-1' },
+          el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Pon de concepto'),
+          el('div', { class: 'mt-1.5 flex items-center gap-2' },
+            el('span', { class: 'min-w-0 flex-1 truncate rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold text-stone-900 ring-1 ring-stone-200' }, conceptoPago),
+            el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
+          ),
+          el('p', { class: 'mt-1 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.'),
+        )));
+    }
   }
   pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
     el('div', { class: 'min-w-0 flex-1' },
@@ -806,7 +875,7 @@ function renderPublic(app) {
 
   const tarjetaPago = el('section', { class: 'rounded-3xl bg-white p-5 shadow-sm ring-1 ring-stone-200/70' },
     el('h2', { class: 'text-base font-bold tracking-tight' }, 'Cómo pagar'),
-    (p.bizum || p.enlace_pago)
+    metodos.length
       ? el('ol', { class: 'mt-4 space-y-4', 'aria-label': 'Pasos para pagar' }, pasosPago)
       : el('p', { class: 'mt-2 text-sm text-stone-500' }, 'El organizador aún no ha indicado cómo pagar.'),
   );
@@ -921,6 +990,7 @@ function filaPublica(x) {
       detalles.length ? el('div', { class: 'mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-stone-500' }, detalles)
         : el('div', { class: 'mt-1 text-xs text-stone-500' }, x.estado === 'no_paga' ? unidadDe(S.pub).filaNoPaga : 'Aún no ha avisado'),
       x.nota_publica ? el('p', { class: 'mt-1.5 rounded-xl bg-white/70 px-3 py-2 text-sm text-stone-700 ring-1 ring-stone-200/70' }, `«${x.nota_publica}»`) : null,
+      x.aviso_rechazado && x.estado === 'pendiente' ? el('p', { class: 'mt-1 text-[11px] font-semibold text-red-700' }, 'Aviso rechazado por el organizador') : null,
       x.editado_por_organizador ? el('p', { class: 'mt-1 text-[11px] text-stone-500' }, 'Registrado o editado por el organizador') : null,
     ),
     x.estado === 'pendiente'
@@ -943,10 +1013,12 @@ function abrirPago(x) {
         class: INPUT + ' min-h-[76px]', id: 'p-nota', maxlength: 300,
         placeholder: 'Ej.: Bizum del martes, a nombre de mi pareja…',
       }));
-      const metodos = Object.entries(METODOS).map(([val, label], i) =>
+      const aceptados = metodosBote(S.pub);
+      const lista = aceptados.length ? aceptados : ['efectivo'];
+      const metodos = lista.map((val, i) =>
         el('label', { class: 'block cursor-pointer' },
           el('input', { type: 'radio', name: 'metodo', value: val, class: 'peer sr-only', checked: i === 0 }),
-          el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, label),
+          el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, METODOS[val] || val),
         ));
       return [
         el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Elige qué quieres avisar al organizador. Si es un pago, lo comprobará en su banco y lo marcará como verificado.'),
@@ -997,7 +1069,7 @@ function abrirPago(x) {
       e.preventDefault();
       error.classList.add('hidden');
       const esNoPago = form.querySelector('input[name=opcion]:checked')?.value === 'no_paga';
-      const metodo = form.querySelector('input[name=metodo]:checked')?.value || 'bizum';
+      const metodo = form.querySelector('input[name=metodo]:checked')?.value || metodosBote(S.pub)[0] || 'efectivo';
       const nota = document.getElementById('p-nota').value.trim();
       const notaPublica = document.getElementById('p-publica').checked;
       const btn = document.getElementById('p-enviar');
@@ -1433,7 +1505,7 @@ function filaOrg(x) {
         x.aviso_fuera_plazo ? el('span', { class: 'rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200' }, 'Fuera de plazo') : null,
       ),
       el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
-      el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${x.estado === 'no_paga' ? 'No paga' : money(importe)}${x.estado === 'no_paga' && !x.editado_por_organizador ? ' · indicado por el participante' : ''}${x.editado_por_organizador ? ' · editado por el organizador' : ''}`),
+      el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${x.estado === 'no_paga' ? 'No paga' : money(importe)}${x.estado === 'no_paga' && !x.editado_por_organizador ? ' · indicado por el participante' : ''}${x.editado_por_organizador ? ' · editado por el organizador' : ''}${x.aviso_rechazado && x.estado === 'pendiente' ? ' · aviso rechazado' : ''}`),
       detalles.length ? el('div', { class: 'mt-0.5 text-xs text-stone-500' }, detalles.join(' · ')) : null,
       x.nota_privada || x.nota_es_publica
         ? el('div', { class: 'mt-1.5 rounded-xl px-3 py-2 text-sm ring-1 ' + (x.nota_es_publica ? 'bg-stone-50 text-stone-700 ring-stone-200' : 'bg-amber-50 text-amber-950 ring-amber-200') },
@@ -1609,9 +1681,23 @@ function abrirEditarBote() {
       ), 'Solo cambia el texto de la lista (persona, familia, pareja o grupo); cada fila sigue siendo un pago.'),
       campo(`Cuota ${unidadDe(b).por} (€)`, el('input', { class: INPUT + (cuotaBloqueada ? ' bg-stone-100 text-stone-500' : ''), id: 'b-cuota', type: 'number', inputmode: 'decimal', min: '1', step: '0.01', value: (b.cuota_centavos / 100).toFixed(2), disabled: cuotaBloqueada }), cuotaBloqueada ? 'Hay pagos registrados: la cuota ya no se puede cambiar. Si necesitas otra cuota, crea un bote nuevo.' : 'Lo ya verificado conserva el importe con el que se registró.'),
       campo('Fecha y hora límite', el('input', { class: INPUT, id: 'b-plazo', type: 'datetime-local', value: toLocalInput(b.plazo) })),
-      campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
+      el('fieldset', { class: 'space-y-2' },
+        el('legend', { class: 'mb-1 text-sm font-medium text-stone-700' }, '¿Cómo quieres cobrar? (elige al menos una)'),
+        ...METODOS_BOTE.map((val) => el('label', { class: 'flex cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 p-3' },
+          el('input', { type: 'checkbox', id: 'b-m-' + val, class: 'h-5 w-5 accent-emerald-600', checked: metodosBote(b).includes(val) }),
+          el('span', { class: 'text-sm font-semibold text-stone-800' }, METODOS[val]),
+        )),
+        el('div', { id: 'b-f-bizum', class: metodosBote(b).includes('bizum') ? '' : 'hidden' },
+          campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
+        ),
+        el('div', { id: 'b-f-transferencia', class: metodosBote(b).includes('transferencia') ? '' : 'hidden' },
+          campo('IBAN de la cuenta', el('input', { class: INPUT, id: 'b-iban', maxlength: 40, placeholder: 'ES00 0000 0000 0000 0000 0000', value: b.iban || '' })),
+        ),
+        el('div', { id: 'b-f-enlace', class: metodosBote(b).includes('enlace') ? '' : 'hidden' },
+          campo('Enlace de pago', el('input', { class: INPUT, id: 'b-enlace', type: 'url', maxlength: 500, placeholder: 'https://…', value: b.enlace_pago })),
+        ),
+      ),
       campo('Concepto del pago', el('input', { class: INPUT, id: 'b-concepto', maxlength: 80, placeholder: 'Si lo dejas vacío, se usa el título', value: b.concepto })),
-      campo('Enlace de pago', el('input', { class: INPUT, id: 'b-enlace', type: 'url', maxlength: 500, placeholder: 'https://…', value: b.enlace_pago })),
       campo('Nuevo PIN (opcional)', el('input', { class: INPUT, id: 'b-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 12, placeholder: 'Dejar vacío para no cambiar' }), 'Si lo cambias, el PIN anterior deja de funcionar.'),
       err,
       el('div', { class: 'flex gap-2' },
@@ -1619,6 +1705,16 @@ function abrirEditarBote() {
         el('button', { type: 'submit', id: 'b-guardar', class: BTN_PRIMARY + ' flex-1' }, 'Guardar cambios'),
       ),
     );
+    const sincronizarMetodos = () => {
+      for (const val of METODOS_BOTE) {
+        const on = document.getElementById('b-m-' + val)?.checked;
+        const f = document.getElementById('b-f-' + val);
+        if (f) f.classList.toggle('hidden', !on);
+      }
+    };
+    form.addEventListener('change', (e) => {
+      if (e.target?.id?.startsWith('b-m-')) sincronizarMetodos();
+    });
     const zonaPeligro = el('div', { class: 'mt-4 rounded-2xl border border-red-200 bg-red-50/60 p-3' },
       el('p', { class: 'text-sm font-semibold text-red-800' }, 'Borrar el bote'),
       el('p', { class: 'mt-0.5 text-xs leading-relaxed text-red-700' }, 'Elimina el bote, los participantes y el historial. No se puede deshacer.'),
@@ -1636,12 +1732,20 @@ function abrirEditarBote() {
       if (!plazo || !Number.isFinite(Date.parse(plazo))) { err.textContent = 'La fecha límite no es válida.'; err.classList.remove('hidden'); return; }
       if (Date.parse(plazo) > Date.now() + 30 * 86400000) { err.textContent = 'El plazo máximo es de 30 días.'; err.classList.remove('hidden'); return; }
       if (pin && !/^\d{6,12}$/.test(pin)) { err.textContent = 'El PIN debe tener entre 6 y 12 cifras.'; err.classList.remove('hidden'); return; }
+      const metodosSel = METODOS_BOTE.filter((val) => document.getElementById('b-m-' + val)?.checked);
+      const bizum = document.getElementById('b-bizum').value.trim();
+      const iban = document.getElementById('b-iban').value.trim();
+      const enlace = document.getElementById('b-enlace').value.trim();
+      if (!metodosSel.length) { err.textContent = 'Elige al menos una forma de pago.'; err.classList.remove('hidden'); return; }
+      if (metodosSel.includes('bizum') && !bizum) { err.textContent = 'Pon el teléfono para Bizum o desmarca Bizum.'; err.classList.remove('hidden'); return; }
+      if (metodosSel.includes('transferencia') && !iban) { err.textContent = 'Pon el IBAN o desmarca Transferencia.'; err.classList.remove('hidden'); return; }
+      if (metodosSel.includes('enlace') && !enlace) { err.textContent = 'Pon el enlace de pago o desmarca Enlace.'; err.classList.remove('hidden'); return; }
       const body = {
         titulo, descripcion: document.getElementById('b-desc').value.trim(),
         unidad: document.getElementById('b-unidad').value,
         ...(cuotaBloqueada ? {} : { cuota_centavos: Math.round(cuota * 100) }),
         plazo: new Date(plazo).toISOString(),
-        bizum: document.getElementById('b-bizum').value.trim(), enlace_pago: document.getElementById('b-enlace').value.trim(),
+        bizum, iban, enlace_pago: enlace, metodos: metodosSel,
         organizador: document.getElementById('b-organizador').value.trim(), concepto: document.getElementById('b-concepto').value.trim(),
       };
       if (pin) body.pin = pin;

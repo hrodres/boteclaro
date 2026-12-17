@@ -118,6 +118,7 @@ test('prueba de uso real: servidor real, demo, unidades, tope y plazo vencido', 
         body: {
           titulo: `Uso ${u.key}`, descripcion: '', cuota_centavos: 1000, plazo: plazo(),
           unidad: u.key, pin: '123456', participantes: ['Primero', 'Segundo', ...relleno],
+          metodos: ['bizum'], bizum: '600 123 456',
         },
       });
       assert.equal(creado.status, 201, JSON.stringify(creado.json));
@@ -179,7 +180,7 @@ test('prueba de uso real: servidor real, demo, unidades, tope y plazo vencido', 
       method: 'POST',
       body: {
         titulo: 'Uso orden', descripcion: '', cuota_centavos: 1000, plazo: plazo(),
-        pin: '123456', participantes: nombres,
+        pin: '123456', participantes: nombres, metodos: ['bizum'], bizum: '600 123 456',
       },
     });
     assert.equal(creado.status, 201);
@@ -193,7 +194,7 @@ test('prueba de uso real: servidor real, demo, unidades, tope y plazo vencido', 
       method: 'POST',
       body: {
         titulo: 'Uso plazo vencido', descripcion: '', cuota_centavos: 1000, plazo: plazo(),
-        pin: '123456', participantes: ['Tarde'],
+        pin: '123456', participantes: ['Tarde'], metodos: ['bizum'], bizum: '600 123 456',
       },
     });
     assert.equal(creado.status, 201);

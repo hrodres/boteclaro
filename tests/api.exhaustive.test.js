@@ -41,6 +41,8 @@ const boteInput = (extra = {}) => ({
   plazo: new Date(Date.now() + 3 * 86400000).toISOString(),
   bizum: '600 123 456',
   enlace_pago: 'https://example.com/pagar',
+  iban: 'ES00 0000 0000 0000 0000 0000',
+  metodos: ['bizum', 'efectivo', 'transferencia', 'enlace'],
   pin: '123456',
   participantes: ['Ana', 'Luis', 'Marta'],
   ...extra,
@@ -119,7 +121,7 @@ test('exhaustivo público: avisos con cuerpo roto, método inválido, participan
     // nota_publica con valor raro (objeto) no rompe
     const pub2 = await call(`/api/bote/${b.grupo}`);
     const pid2 = pub2.json.participantes[1].id;
-    const raro = await call(`/api/bote/${b.grupo}/avisos`, { method: 'POST', body: { participante_id: pid2, metodo: 'otro', nota_publica: { si: true } } });
+    const raro = await call(`/api/bote/${b.grupo}/avisos`, { method: 'POST', body: { participante_id: pid2, metodo: 'efectivo', nota_publica: { si: true } } });
     assert.equal(raro.status, 200);
     const nota = (await call(`/api/bote/${b.grupo}`)).json.participantes.find((x) => x.id === pid2);
     assert.equal(nota.nota_publica, null);

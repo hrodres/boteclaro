@@ -15,10 +15,10 @@ export function seedDemo(db, { now = new Date() } = {}) {
 
   const plazo = new Date(now.getTime() + 3 * DIA + 14 * HORA).toISOString();
   db.prepare(
-    `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago,
+    `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago, iban, metodos,
        token_grupo,
        token_grupo_hash, token_org_hash, pin_hash, pin_salt, creado_en, es_demo)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)`
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)`
   ).run(
     id,
     'Regalo Profe Laura - 3ºB',
@@ -27,6 +27,8 @@ export function seedDemo(db, { now = new Date() } = {}) {
     plazo,
     '600 123 456',
     '',
+    'ES00 0000 0000 0000 0000 0000',
+    'bizum,efectivo,transferencia',
     tokenGrupo,
     sha256(tokenGrupo),
     sha256(tokenOrg),

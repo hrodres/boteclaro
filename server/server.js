@@ -156,6 +156,7 @@ function publicParticipante(p) {
     verificado_en: p.verificado_en,
     nota_publica: p.nota_publica ? p.nota : null,
     editado_por_organizador: !!p.editado_por_organizador,
+    aviso_rechazado: !!p.aviso_rechazado,
     aviso_fuera_plazo: !!p.aviso_fuera_plazo,
     apuntado: !!p.apuntado,
   };
@@ -311,6 +312,8 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         plazo: bote.plazo,
         bizum: bote.bizum,
         enlace_pago: bote.enlace_pago,
+        iban: bote.iban,
+        metodos: bote.metodos,
         organizador: bote.organizador,
         concepto: bote.concepto,
         unidad: bote.unidad,
@@ -342,6 +345,36 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
     return typeof v === 'string' && /^\d{6,12}$/.test(v);
   }
 
+  const METODOS_PAGO = ['bizum', 'efectivo', 'transferencia', 'enlace'];
+
+  function normMetodos(v) {
+    if (Array.isArray(v)) {
+      if (!v.every((x) => typeof x === 'string')) return null;
+      return [...new Set(v)].filter((x) => METODOS_PAGO.includes(x));
+    }
+    if (typeof v === 'string') return [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))].filter((x) => METODOS_PAGO.includes(x));
+    return null;
+  }
+
+  function normIban(v) {
+    return String(v || '').replace(/\s+/g, '').toUpperCase();
+  }
+
+  function validIban(v) {
+    const x = normIban(v);
+    return /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(x) && x.length <= 34;
+  }
+
+  function erroresMetodos(metodos, bizum, iban, enlace) {
+    const errs = [];
+    const m = normMetodos(metodos) || [];
+    if (!m.length) errs.push('metodos');
+    if (m.includes('bizum') && !String(bizum || '').trim()) errs.push('bizum');
+    if (m.includes('transferencia') && !String(iban || '').trim()) errs.push('iban');
+    if (m.includes('enlace') && !String(enlace || '').trim()) errs.push('enlace_pago');
+    return errs;
+  }
+
   function normalizeBoteInput(body, { requireAll }) {
     const out = {};
     const errores = [];
@@ -368,6 +401,14 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const e = optStr(body.enlace_pago ?? '', 500);
       if (e === null || !validEnlace(e)) errores.push('enlace_pago'); else out.enlace_pago = e;
     }
+    if (requireAll || body.iban !== undefined) {
+      const i = optStr(body.iban ?? '', 40);
+      if (i === null || (i && !validIban(i))) errores.push('iban'); else out.iban = normIban(i);
+    }
+    if (requireAll || body.metodos !== undefined) {
+      const m = normMetodos(body.metodos === undefined ? [] : body.metodos);
+      if (m === null) errores.push('metodos'); else out.metodos = m.join(',');
+    }
     if (requireAll || body.organizador !== undefined) {
       const o = optStr(body.organizador ?? '', 60);
       if (o === null) errores.push('organizador'); else out.organizador = o;
@@ -392,12 +433,13 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
     const tokenOrg = newToken();
     const { hash, salt } = hashPin(input.pin);
     db.prepare(
-      `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago, organizador, concepto, unidad,
+      `INSERT INTO botes (id, titulo, descripcion, cuota_centavos, plazo, bizum, enlace_pago, iban, metodos, organizador, concepto, unidad,
         token_grupo, token_grupo_hash, token_org_hash, pin_hash, pin_salt, creado_en)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(
       id, input.titulo, input.descripcion, input.cuota_centavos, input.plazo,
-      input.bizum, input.enlace_pago, input.organizador ?? '', input.concepto ?? '', input.unidad ?? 'persona',
+      input.bizum, input.enlace_pago, input.iban ?? '', input.metodos ?? '',
+      input.organizador ?? '', input.concepto ?? '', input.unidad ?? 'persona',
       tokenGrupo, sha256(tokenGrupo), sha256(tokenOrg), hash, salt, nowIso()
     );
     addAudit(db, id, null, 'bote_creado', demo ? 'Bote de demostración' : 'Bote creado', 'organizador');
@@ -444,6 +486,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (!limitar(req, res, 'crear')) return;
       const body = await readBody(req);
       const { out, errores } = normalizeBoteInput(body, { requireAll: true });
+      for (const c of erroresMetodos(out.metodos, out.bizum, out.iban, out.enlace_pago)) {
+        if (!errores.includes(c)) errores.push(c);
+      }
       if (errores.length) return fail(res, 400, 'validacion', { campos: errores });
       if (Date.parse(out.plazo) <= Date.now()) return fail(res, 400, 'validacion', { campos: ['plazo'] });
       if (Date.parse(out.plazo) > Date.now() + MAX_PLAZO_MS) return fail(res, 400, 'validacion', { campos: ['plazo'], mensaje: 'El plazo máximo es de 30 días.' });
@@ -472,6 +517,8 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         plazo: bote.plazo,
         bizum: bote.bizum,
         enlace_pago: bote.enlace_pago,
+        iban: bote.iban,
+        metodos: bote.metodos,
         organizador: bote.organizador,
         concepto: bote.concepto,
         unidad: bote.unidad,
@@ -489,8 +536,9 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       if (!bote) return fail(res, 404, 'no_encontrado');
       const body = await readBody(req);
       const pid = str(body.participante_id, 64);
-      const metodo = ['bizum', 'efectivo', 'transferencia', 'otro'].includes(body.metodo) ? body.metodo : null;
-      if (!pid || !metodo) return fail(res, 400, 'validacion');
+      const aceptados = String(bote.metodos || '').split(',').filter(Boolean);
+      const metodo = typeof body.metodo === 'string' && aceptados.includes(body.metodo) ? body.metodo : null;
+      if (!pid || !metodo) return fail(res, 400, 'validacion', { campos: ['metodo'] });
       const nota = body.nota === undefined || body.nota === null ? null : optStr(body.nota, 300);
       if (body.nota !== undefined && body.nota !== null && nota === null) return fail(res, 400, 'validacion');
       const notaPublica = body.nota_publica ? 1 : 0;
@@ -509,7 +557,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const fuera = ts > bote.plazo ? 1 : 0;
       const r = db.prepare(
         `UPDATE participantes SET estado='en_revision', metodo=?, nota=?, nota_publica=?, aviso_en=?,
-           importe_centavos=?, aviso_fuera_plazo=?, editado_por_organizador=0
+           importe_centavos=?, aviso_fuera_plazo=?, editado_por_organizador=0, aviso_rechazado=0
          WHERE id=? AND bote_id=? AND estado='pendiente' AND eliminado_en IS NULL`
       ).run(metodo, nota, notaPublica, ts, bote.cuota_centavos, fuera, pid, bote.id);
       if (r.changes !== 1) {
@@ -547,7 +595,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
       const ts = nowIso();
       const r = db.prepare(
         `UPDATE participantes SET estado='no_paga', metodo=NULL, aviso_en=NULL, verificado_en=NULL,
-           importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=0, nota=?, nota_publica=?
+           importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=0, aviso_rechazado=0, nota=?, nota_publica=?
          WHERE id=? AND bote_id=? AND estado='pendiente' AND eliminado_en IS NULL`
       ).run(notaFinal, notaPublicaFinal, pid, bote.id);
       if (r.changes !== 1) {
@@ -776,7 +824,13 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         const sets = [];
         const vals = [];
         const cambios = [];
-        for (const k of ['titulo', 'descripcion', 'cuota_centavos', 'plazo', 'bizum', 'enlace_pago', 'organizador', 'concepto', 'unidad']) {
+        const mMetodos = out.metodos !== undefined ? out.metodos : bote.metodos;
+        const mBizum = out.bizum !== undefined ? out.bizum : bote.bizum;
+        const mIban = out.iban !== undefined ? out.iban : bote.iban;
+        const mEnlace = out.enlace_pago !== undefined ? out.enlace_pago : bote.enlace_pago;
+        const errsMet = erroresMetodos(mMetodos, mBizum, mIban, mEnlace);
+        if (errsMet.length) return fail(res, 400, 'validacion', { campos: errsMet });
+        for (const k of ['titulo', 'descripcion', 'cuota_centavos', 'plazo', 'bizum', 'enlace_pago', 'iban', 'metodos', 'organizador', 'concepto', 'unidad']) {
           if (out[k] !== undefined) {
             sets.push(`${k} = ?`);
             vals.push(out[k]);
@@ -845,9 +899,10 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
           else nuevo.estado = body.estado;
         }
         if (body.metodo !== undefined) {
-          if (body.metodo !== null && !['bizum', 'efectivo', 'transferencia', 'otro'].includes(body.metodo)) errs.push('metodo');
+          if (body.metodo !== null && !['bizum', 'efectivo', 'transferencia', 'enlace', 'otro'].includes(body.metodo)) errs.push('metodo');
           else nuevo.metodo = body.metodo;
         }
+        nuevo.aviso_rechazado = 0;
         if (body.aviso_en !== undefined) {
           if (body.aviso_en === null || body.aviso_en === '') nuevo.aviso_en = null;
           else if (!validPlazo(body.aviso_en)) errs.push('aviso_en');
@@ -888,11 +943,11 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
         nuevo.editado_por_organizador = 1;
         db.prepare(
           `UPDATE participantes SET nombre=?, estado=?, metodo=?, nota=?, nota_publica=?, aviso_en=?,
-             verificado_en=?, importe_centavos=?, aviso_fuera_plazo=?, editado_por_organizador=?
+             verificado_en=?, importe_centavos=?, aviso_fuera_plazo=?, editado_por_organizador=?, aviso_rechazado=?
            WHERE id=? AND bote_id=?`
         ).run(
           nuevo.nombre, nuevo.estado, nuevo.metodo, nuevo.nota, nuevo.nota_publica ? 1 : 0,
-          nuevo.aviso_en, nuevo.verificado_en, nuevo.importe_centavos, nuevo.aviso_fuera_plazo, 1,
+          nuevo.aviso_en, nuevo.verificado_en, nuevo.importe_centavos, nuevo.aviso_fuera_plazo, 1, 0,
           p.id, bote.id
         );
         addAudit(db, bote.id, p.id, 'participante_editado', `${p.nombre}: ${cambios.join(', ') || 'sin cambios'}`, 'organizador', ts);
@@ -924,7 +979,7 @@ export function createApp({ db, publicDir, adminPassword = '', rateLimits = RATE
           if (p.estado !== 'en_revision') return fail(res, 409, 'estado_invalido');
           const r = db.prepare(
             `UPDATE participantes SET estado='pendiente', metodo=NULL, aviso_en=NULL, verificado_en=NULL,
-               importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=1
+               importe_centavos=NULL, aviso_fuera_plazo=0, editado_por_organizador=0, aviso_rechazado=1
              WHERE id=? AND bote_id=? AND estado='en_revision' AND eliminado_en IS NULL`
           ).run(p.id, bote.id);
           if (r.changes !== 1) return fail(res, 409, 'estado_invalido');

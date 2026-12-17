@@ -135,7 +135,7 @@ try {
       body: JSON.stringify({
         titulo: 'Bote con enlace', descripcion: '', cuota_centavos: 1000,
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: 'https://example.com/pagar', pin: '123456', participantes: ['Ana'],
+        metodos: ['bizum', 'enlace'], bizum: '600 123 456', enlace_pago: 'https://example.com/pagar', pin: '123456', participantes: ['Ana'],
       }),
     });
     assert.equal(r.status, 201);
@@ -253,7 +253,7 @@ try {
       body: JSON.stringify({
         titulo: 'Resumen grupo', descripcion: '', cuota_centavos: 1000, unidad: 'grupo',
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Grupo A', 'Grupo B'],
+        metodos: ['bizum'], bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Grupo A', 'Grupo B'],
       }),
     });
     assert.equal(r.status, 201);
@@ -300,10 +300,14 @@ try {
     await p2.goto(base + '/', { waitUntil: 'networkidle' });
     await p2.getByRole('button', { name: 'Crear un bote' }).click();
     await p2.fill('#f-titulo', 'Cena de fin de año');
+    await p2.locator('details summary', { hasText: 'Más opciones' }).click();
     await p2.fill('#f-organizador', 'Héctor');
     await p2.fill('#f-cuota', '25');
     await p2.getByRole('button', { name: 'Siguiente' }).click();
+    await p2.locator('label:has(#m-bizum)').click();
+    await p2.waitForSelector('#f-bizum');
     await p2.fill('#f-bizum', '611 222 333');
+    await p2.locator('details summary', { hasText: 'Más opciones' }).click();
     await p2.fill('#f-concepto', 'Cena fin de año');
     await p2.getByRole('button', { name: 'Siguiente' }).click();
     await p2.fill('#f-participantes', 'Ana\nLuis\nAna');
@@ -407,7 +411,7 @@ try {
       body: JSON.stringify({
         titulo: 'Fiesta de cumpleaños', descripcion: '', cuota_centavos: 1000,
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Ana'],
+        metodos: ['bizum'], bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Ana'],
       }),
     });
     assert.equal(r.status, 201);
@@ -441,7 +445,7 @@ try {
       body: JSON.stringify({
         titulo: 'Fiesta Elena', descripcion: '', cuota_centavos: 1500,
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Elena Vidal', 'Pablo'],
+        metodos: ['bizum'], bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Elena Vidal', 'Pablo'],
       }),
     });
     assert.equal(r.status, 201);
@@ -518,7 +522,7 @@ try {
       body: JSON.stringify({
         titulo: 'Cumple con Elena', descripcion: '', cuota_centavos: 1500,
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Elena Vidal', 'Pablo'],
+        metodos: ['bizum'], bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Elena Vidal', 'Pablo'],
       }),
     });
     assert.equal(r.status, 201);
@@ -571,7 +575,7 @@ try {
       body: JSON.stringify({
         titulo: 'Filtro No pagan', descripcion: '', cuota_centavos: 1500,
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Ana', 'Luis', 'Marta'],
+        metodos: ['bizum'], bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Ana', 'Luis', 'Marta'],
       }),
     });
     assert.equal(r.status, 201);
@@ -622,7 +626,7 @@ try {
       body: JSON.stringify({
         titulo: 'Fiesta de fin de curso', descripcion: '', cuota_centavos: 1500, unidad: 'familia',
         plazo: new Date(Date.now() + 2 * 86400000).toISOString(),
-        bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Familia Ruiz', 'Familia Gómez'],
+        metodos: ['bizum'], bizum: '600 123 456', enlace_pago: '', pin: '123456', participantes: ['Familia Ruiz', 'Familia Gómez'],
       }),
     });
     assert.equal(r.status, 201);
@@ -679,6 +683,7 @@ try {
       await pC.fill('#f-titulo', 'Regalo con familia');
       assert.match(await pC.locator('label:has(#f-cuota)').innerText(), /Cuota por familia/);
       await pC.getByRole('button', { name: 'Siguiente' }).click();
+      await pC.locator('label:has(#m-efectivo)').click();
       await pC.getByRole('button', { name: 'Siguiente' }).click();
       await pC.fill('#f-participantes', 'Familia Uno');
       await pC.fill('#f-pin', '123456');

@@ -41,12 +41,14 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
 - «Faltan X de Y personas»: “En revisión” cuenta como participado y las filas
   «No paga» no cuentan en Y.
 - Tarjeta «Cómo pagar» como pasos numerados: 1) Paga el importe por persona
-  (o familia/pareja/grupo) con Bizum (botón Copiar) y/o enlace de pago
-  («Abrir enlace» y «Ver QR» en una fila; el QR solo existe cuando hay
-  enlace); 2) Pon de concepto (texto con Copiar y la ayuda «Así el organizador
-  reconoce tu pago en el banco»); 3) Avisa en la lista pulsando «Avisar» en tu
-  fila. El concepto es opcional (si está vacío se usa el título). Si el
-  organizador aún no indicó método, la tarjeta solo dice eso.
+  (o familia/pareja/grupo) con los métodos que acepte el bote: Bizum (botón
+  Copiar), transferencia con IBAN (botón Copiar), efectivo («en mano al
+  organizador») y/o enlace de pago («Abrir enlace» y «Ver QR» en una fila; el
+  QR solo existe cuando hay enlace); 2) Pon de concepto (texto con Copiar y la
+  ayuda «Así el organizador reconoce tu pago en el banco», solo si hay Bizum o
+  transferencia); 3) Avisa en la lista pulsando «Avisar» en tu fila. El
+  concepto es opcional (si está vacío se usa el título). Si el organizador aún
+  no indicó método, la tarjeta solo dice eso.
 - Añadir a la lista: el botón «¿Falta alguien? Añadir persona» está siempre
   visible (mientras no se llegue a 50), esté o no quien pulsa en la lista. El
   campo acepta varios nombres separados por líneas o comas (máximo 10): se
@@ -61,8 +63,8 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   busca por nombre en cualquier estado. La lista se titula «Participantes».
 - En cada fila: nombre, estado, fecha del pago y nota pública.
 - «Avisar» solo en pendientes: abre un modal «Avisar al organizador» con dos
-  opciones: «Ya he pagado» (método, nota privada por defecto con casilla para
-  hacerla pública) o «No pago» (avisa de que no paga en este bote y admite una
+  opciones: «Ya he pagado» (método — solo los que acepta el bote —, nota
+  privada por defecto con casilla para hacerla pública) o «No pago» (avisa de que no paga en este bote y admite una
   nota con el motivo; la fila pasa a «No paga» igual que si lo marca el
   organizador, sale de «Faltan» y de los totales, y en el panel se indica
   «indicado por el participante»). El campo de nota y su casilla de pública
@@ -90,7 +92,9 @@ Tú compruebas el dinero en tu banco y lo marcas como verificado.
   aparece como «No paga» y sin botón «Avisar».
 - Añadir participantes de uno en uno o pegando varios nombres, sin duplicados.
 - Editar título, descripción, organiza, unidad de la cuota (por persona,
-  familia, pareja o grupo), cuota, plazo, Bizum, concepto, enlace y PIN.
+  familia, pareja o grupo), cuota, plazo, formas de pago aceptadas (Bizum con
+  su teléfono, efectivo, transferencia con IBAN y enlace de pago), concepto y
+  PIN. Al menos una forma de pago es obligatoria; cada forma pide su dato.
 - Copiar resumen para WhatsApp con iconos, cuota, plazo, datos de pago, lista
   por estado y enlace del grupo.
 - Marca «Se apuntó» en los participantes que se añadieron ellos mismos.
@@ -178,7 +182,18 @@ tu red sin HTTPS).
 Cualquiera con el enlace del grupo puede pulsar «Avisar» en una fila. El
 organizador comprueba el dinero y solo él marca «Verificado». Los cambios
 manuales aparecen en público como «Registrado o editado por el organizador» y
-quedan en el historial.
+quedan en el historial. Un aviso rechazado no cuenta como edición: la fila
+muestra «Aviso rechazado por el organizador» (y «· aviso rechazado» en el
+panel) hasta que vuelva a avisar, se marque «No paga» o se edite la fila.
+
+### Formas de pago
+
+El organizador elige al crear el bote (y puede cambiarlas al editarlo) entre
+Bizum, efectivo, transferencia y enlace de pago; al menos una. Cada una exige
+su dato: teléfono para Bizum, IBAN para transferencia, URL para el enlace.
+El aviso de pago solo acepta un método de los que acepta el bote (si llega
+otro, 400). Los botes anteriores a esta regla derivan sus métodos de lo que
+tenían (Bizum y/o enlace).
 
 ### Cuota y pagos
 
