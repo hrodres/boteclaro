@@ -54,6 +54,9 @@ const ICONS = {
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
   wallet: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/><path d="M21 12h-6a2 2 0 0 0 0 4h6v-4Z"/>',
+  efectivo: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/>',
+  banco: '<path d="M3 10 12 4l9 6"/><path d="M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"/>',
+  punto: '<circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
 };
 
 const ESTADOS = {
@@ -124,6 +127,11 @@ function el(tag, attrs, ...kids) {
   }
   append(n, kids);
   return n;
+}
+
+const ICONO_METODO = { bizum: 'phone', efectivo: 'efectivo', transferencia: 'banco', enlace: 'link', otro: 'wallet' };
+function iconoMetodo(val, cls = 'h-4 w-4') {
+  return ICONO_METODO[val] ? icon(ICONO_METODO[val], cls) : null;
 }
 
 function append(n, kids) {
@@ -622,7 +630,7 @@ function renderCreate(app) {
     const checkMetodo = (val, label, extra) => el('label', { class: 'flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 p-3' },
       el('input', { type: 'checkbox', id: 'm-' + val, class: 'mt-0.5 h-5 w-5 accent-emerald-600', checked: d.metodos.includes(val), onchange: () => marcarMetodo() }),
       el('span', { class: 'min-w-0 flex-1' },
-        el('span', { class: 'text-sm font-semibold text-stone-800' }, label),
+        el('span', { class: 'flex items-center gap-2 text-sm font-semibold text-stone-800' }, iconoMetodo(val, 'h-4 w-4'), label),
         extra ? el('span', { class: 'mt-0.5 block text-xs leading-relaxed text-stone-500' }, extra) : null,
       ),
     );
@@ -839,7 +847,7 @@ function renderPublic(app) {
     if (metodos.includes('bizum') && p.bizum) {
       opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 ring-1 ring-stone-200' },
         el('div', { class: 'min-w-0 flex-1' },
-          el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Bizum'),
+          el('div', { class: 'flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-stone-500' }, icon('phone', 'h-3.5 w-3.5'), 'Bizum'),
           el('div', { class: 'text-lg font-bold tabular-nums tracking-tight text-stone-900' }, p.bizum)),
         el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar número de Bizum ' + p.bizum, onclick: () => copiar(p.bizum, 'Número copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
       ));
@@ -847,14 +855,15 @@ function renderPublic(app) {
     if (metodos.includes('transferencia') && p.iban) {
       opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 ring-1 ring-stone-200' },
         el('div', { class: 'min-w-0 flex-1' },
-          el('div', { class: 'text-[11px] font-medium uppercase tracking-wide text-stone-500' }, 'Transferencia'),
+          el('div', { class: 'flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-stone-500' }, icon('banco', 'h-3.5 w-3.5'), 'Transferencia'),
           el('div', { class: 'break-all text-sm font-bold tracking-tight text-stone-900' }, p.iban)),
         el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700', 'aria-label': 'Copiar IBAN ' + p.iban, onclick: () => copiar(p.iban, 'IBAN copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
       ));
     }
     if (metodos.includes('efectivo')) {
-      opciones.push(el('p', { class: 'rounded-2xl bg-stone-50 p-2.5 text-sm leading-relaxed text-stone-700 ring-1 ring-stone-200' },
-        p.organizador ? `En efectivo, en mano a ${p.organizador}.` : 'En efectivo, en mano al organizador.'));
+      opciones.push(el('div', { class: 'flex items-center gap-2 rounded-2xl bg-stone-50 p-2.5 text-sm leading-relaxed text-stone-700 ring-1 ring-stone-200' },
+        el('span', { class: 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-stone-600 ring-1 ring-stone-200' }, icon('efectivo', 'h-4 w-4')),
+        el('p', null, p.organizador ? `En efectivo, en mano a ${p.organizador}.` : 'En efectivo, en mano al organizador.')));
     }
     if (metodos.includes('enlace') && p.enlace_pago) {
       opciones.push(el('div', { class: 'grid grid-cols-2 gap-2' },
@@ -1042,7 +1051,7 @@ function abrirPago(x) {
       const metodos = lista.map((val, i) =>
         el('label', { class: 'block cursor-pointer' },
           el('input', { type: 'radio', name: 'metodo', value: val, class: 'peer sr-only', checked: i === 0 }),
-          el('span', { class: 'flex min-h-11 items-center justify-center rounded-xl border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, METODOS[val] || val),
+          el('span', { class: 'flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600' }, iconoMetodo(val, 'h-4 w-4'), METODOS[val] || val),
         ));
       return [
         el('p', { class: 'text-sm leading-relaxed text-stone-600' }, 'Elige qué quieres avisar al organizador. Si es un pago, lo comprobará en su banco y lo marcará como verificado.'),
@@ -1379,17 +1388,17 @@ function renderOrg(app) {
     ),
     el('div', { class: 'mt-4 grid grid-cols-3 gap-2 text-center' },
       el('div', { class: 'rounded-2xl bg-emerald-50 p-2.5 ring-1 ring-emerald-100' },
-        el('div', { class: 'text-[11px] font-semibold text-emerald-700' }, 'Verificado'),
+        el('div', { class: 'flex items-center justify-center gap-1 text-[11px] font-semibold text-emerald-700' }, icon('check', 'h-3.5 w-3.5'), 'Verificado'),
         el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-emerald-800' }, money(m.verificado_centavos)),
         el('div', { class: 'text-[11px] text-emerald-700/80' }, `${c.verificados} ${u.corto}`),
       ),
       el('div', { class: 'rounded-2xl bg-amber-50 p-2.5 ring-1 ring-amber-100' },
-        el('div', { class: 'text-[11px] font-semibold text-amber-700' }, 'En revisión'),
+        el('div', { class: 'flex items-center justify-center gap-1 text-[11px] font-semibold text-amber-700' }, icon('clock', 'h-3.5 w-3.5'), 'En revisión'),
         el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-amber-800' }, money(m.en_revision_centavos)),
         el('div', { class: 'text-[11px] text-amber-700/80' }, `${c.en_revision} ${u.corto}`),
       ),
       el('div', { class: 'rounded-2xl bg-stone-100 p-2.5 ring-1 ring-stone-200' },
-        el('div', { class: 'text-[11px] font-semibold text-stone-600' }, 'Pendiente'),
+        el('div', { class: 'flex items-center justify-center gap-1 text-[11px] font-semibold text-stone-600' }, icon('punto', 'h-3.5 w-3.5'), 'Pendiente'),
         el('div', { class: 'mt-0.5 text-[15px] font-extrabold tabular-nums text-stone-800' }, money(m.pendiente_centavos)),
         el('div', { class: 'text-[11px] text-stone-500' }, `${c.pendientes} ${u.corto}`),
       ),
@@ -1526,7 +1535,7 @@ function filaOrg(x) {
   const detalles = [];
   if (x.aviso_en) detalles.push(`Avisó ${fechaCorta(x.aviso_en)}`);
   if (x.verificado_en) detalles.push(`Verificado ${fechaCorta(x.verificado_en)}`);
-  if (x.metodo) detalles.push(METODOS[x.metodo] || x.metodo);
+  const metodoTxt = x.metodo ? (METODOS[x.metodo] || x.metodo) : null;
   const e = ESTADOS[x.estado] || ESTADOS.pendiente;
   const botonLateral = 'inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold';
   return el('li', { class: 'flex items-start gap-3 border-l-4 p-3.5 ' + e.fila, 'data-estado': x.estado },
@@ -1539,7 +1548,11 @@ function filaOrg(x) {
       ),
       el('div', { class: 'mt-1 font-semibold leading-tight' }, x.nombre),
       el('div', { class: 'mt-0.5 text-xs text-stone-500' }, `${x.estado === 'no_paga' ? 'No paga' : money(importe)}${x.estado === 'no_paga' && !x.editado_por_organizador ? ' · indicado por el participante' : ''}${x.editado_por_organizador ? ' · editado por el organizador' : ''}${x.aviso_rechazado && x.estado === 'pendiente' ? ' · aviso rechazado' : ''}`),
-      detalles.length ? el('div', { class: 'mt-0.5 text-xs text-stone-500' }, detalles.join(' · ')) : null,
+      (detalles.length || metodoTxt)
+        ? el('div', { class: 'mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-stone-500' },
+          detalles.length ? el('span', null, detalles.join(' · ')) : null,
+          metodoTxt ? el('span', { class: 'inline-flex items-center gap-1' }, iconoMetodo(x.metodo, 'h-3.5 w-3.5'), metodoTxt) : null)
+        : null,
       x.nota_privada || x.nota_es_publica
         ? el('div', { class: 'mt-1.5 rounded-xl px-3 py-2 text-sm ring-1 ' + (x.nota_es_publica ? 'bg-stone-50 text-stone-700 ring-stone-200' : 'bg-amber-50 text-amber-950 ring-amber-200') },
           el('span', { class: 'mr-1 inline-flex align-middle text-amber-700' }, icon('lock', 'h-3.5 w-3.5')),
@@ -1718,7 +1731,7 @@ function abrirEditarBote() {
         el('legend', { class: 'mb-1 text-sm font-medium text-stone-700' }, '¿Cómo quieres cobrar? (elige al menos una)'),
         ...METODOS_BOTE.map((val) => el('label', { class: 'flex cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 p-3' },
           el('input', { type: 'checkbox', id: 'b-m-' + val, class: 'h-5 w-5 accent-emerald-600', checked: metodosBote(b).includes(val) }),
-          el('span', { class: 'text-sm font-semibold text-stone-800' }, METODOS[val]),
+          el('span', { class: 'flex items-center gap-2 text-sm font-semibold text-stone-800' }, iconoMetodo(val, 'h-4 w-4'), METODOS[val]),
         )),
         el('div', { id: 'b-f-bizum', class: metodosBote(b).includes('bizum') ? '' : 'hidden' },
           campo('Teléfono para Bizum', el('input', { class: INPUT, id: 'b-bizum', inputmode: 'tel', maxlength: 30, value: b.bizum })),
