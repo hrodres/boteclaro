@@ -873,13 +873,19 @@ function renderPublic(app) {
     }
     pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
       el('div', { class: 'min-w-0 flex-1' },
-        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Paga ', el('span', { class: 'font-extrabold text-emerald-700' }, money(p.cuota_centavos)), ' ', u.por),
+        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Cuánto'),
+        el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-700' }, 'Paga ', el('span', { class: 'font-extrabold text-emerald-700' }, money(p.cuota_centavos)), ' ', u.por),
+      )));
+    pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
+      el('div', { class: 'min-w-0 flex-1' },
+        el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Cómo'),
         el('div', { class: 'mt-2 space-y-2' }, opciones),
       )));
     if (metodos.includes('bizum') || metodos.includes('transferencia')) {
       pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
         el('div', { class: 'min-w-0 flex-1' },
-          el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Pon de concepto'),
+          el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Qué'),
+          el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Pon de concepto:'),
           el('div', { class: 'mt-1.5 flex items-center gap-2' },
             el('span', { class: 'min-w-0 flex-1 truncate rounded-xl bg-stone-50 px-3 py-2 text-sm font-bold text-stone-900 ring-1 ring-stone-200' }, conceptoPago),
             el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar'),
@@ -890,7 +896,7 @@ function renderPublic(app) {
   }
   pasosPago.push(el('li', { class: 'flex gap-3' }, numPaso(pasosPago.length + 1),
     el('div', { class: 'min-w-0 flex-1' },
-      el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Avisa en la lista'),
+      el('p', { class: 'font-semibold leading-snug text-stone-900' }, 'Aviso'),
       el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Cuando hayas pagado, pulsa «Avisar» en tu fila (aquí abajo). El organizador lo comprueba en su banco y lo marca como verificado.'),
     )));
 

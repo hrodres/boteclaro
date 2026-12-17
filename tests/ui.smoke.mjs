@@ -326,8 +326,11 @@ try {
     const txtPub = await p2.locator('main').innerText();
     assert.match(txtPub, /Faltan 2 de 2 personas/);
     assert.match(txtPub, /Organiza: Héctor/);
-    assert.match(txtPub, /PON DE CONCEPTO[\s\S]*Cena fin de año/i);
+    assert.match(txtPub, /Cuánto/);
+    assert.match(txtPub, /C\u00f3mo[\s\S]*BIZUM/i);
+    assert.match(txtPub, /QUÉ[\s\S]*Cena fin de año/i);
     assert.match(txtPub, /Así el organizador reconoce tu pago/);
+    assert.match(txtPub, /Aviso[\s\S]*Avisar/);
     await ctx2.close();
   });
 
