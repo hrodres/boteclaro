@@ -895,7 +895,7 @@ function renderPublic(app) {
       pasosPago.push(paso('Qué',
         el('p', { class: 'mt-1 text-sm leading-relaxed text-stone-600' }, 'Pon de concepto:'),
         caja(el('span', { class: 'min-w-0 flex-1 truncate text-base font-bold text-stone-900' }, conceptoPago),
-          el('button', { type: 'button', class: 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50', 'aria-label': 'Copiar concepto ' + conceptoPago, onclick: () => copiar(conceptoPago, 'Concepto copiado') }, icon('copy', 'h-4 w-4'), 'Copiar')),
+          btnCopiarPrimario('Copiar concepto ' + conceptoPago, conceptoPago, 'Concepto copiado')),
         el('p', { class: 'mt-1 text-xs text-stone-500' }, 'Así el organizador reconoce tu pago en el banco.')));
     }
   }
